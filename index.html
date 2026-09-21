@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function() {
+        try {
+          var _fetch = window.fetch;
+          Object.defineProperty(window, 'fetch', {
+            get: function() {
+              return _fetch;
+            },
+            set: function(fn) {
+              _fetch = fn;
+            },
+            configurable: true,
+            enumerable: true
+          });
+        } catch (e) {}
+        try {
+          if (typeof Window !== 'undefined' && Window.prototype) {
+            var _protoFetch = Window.prototype.fetch;
+            Object.defineProperty(Window.prototype, 'fetch', {
+              get: function() {
+                return _protoFetch;
+              },
+              set: function(fn) {
+                _protoFetch = fn;
+              },
+              configurable: true,
+              enumerable: true
+            });
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <title>FinVault AI - Smart Finance Assistant & Expense Tracker</title>
+    <meta name="description" content="AI-powered personal finance assistant with user login, registration, Google & Apple Sign-In, cross-platform PC and mobile push notifications, real-time budget alerts, receipt OCR scanner, daily and monthly expense tracking, and portfolio management." />
+    <meta property="og:title" content="FinVault AI - Smart Finance Assistant & Expense Tracker" />
+    <meta property="og:description" content="AI-powered personal finance assistant with user login, registration, Google & Apple Sign-In, cross-platform PC and mobile push notifications, real-time budget alerts, receipt OCR scanner, daily and monthly expense tracking, and portfolio management." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased font-sans selection:bg-emerald-500 selection:text-white min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

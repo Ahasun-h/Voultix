@@ -1,0 +1,515 @@
+import React, { useState } from "react";
+import {
+  CreditCard,
+  Building2,
+  Plus,
+  ArrowUpRight,
+  ShieldCheck,
+  Calendar,
+  Layers,
+  Trash2,
+  DollarSign,
+  TrendingUp,
+} from "lucide-react";
+import { BankAccount, PaymentCard } from "../types";
+import { formatCurrency } from "../utils/finance";
+
+interface CardsAndAccountsProps {
+  cards: PaymentCard[];
+  accounts: BankAccount[];
+  currency: string;
+  isVaultUnlocked: boolean;
+  onAddCard: (card: Omit<PaymentCard, "id">) => void;
+  onDeleteCard: (id: string) => void;
+  onAddAccount: (account: Omit<BankAccount, "id">) => void;
+  onDeleteAccount: (id: string) => void;
+}
+
+export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
+  cards,
+  accounts,
+  currency,
+  isVaultUnlocked,
+  onAddCard,
+  onDeleteCard,
+  onAddAccount,
+  onDeleteAccount,
+}) => {
+  // Modal states
+  const [showAddCardModal, setShowAddCardModal] = useState(false);
+  const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+
+  // New Card State
+  const [cardName, setCardName] = useState("");
+  const [cardType, setCardType] = useState<"Credit" | "Debit">("Credit");
+  const [cardNetwork, setCardNetwork] = useState<"Visa" | "Mastercard" | "RuPay" | "Amex">("Visa");
+  const [cardMask, setCardMask] = useState("•••• 4321");
+  const [cardBalance, setCardBalance] = useState<number>(0);
+  const [creditLimit, setCreditLimit] = useState<number>(50000);
+  const [cardDueDate, setCardDueDate] = useState("2026-10-15");
+
+  // New Account State
+  const [accName, setAccName] = useState("");
+  const [accInstitution, setAccInstitution] = useState("");
+  const [accType, setAccType] = useState<"Checking" | "Savings" | "Emergency Fund" | "Investment / Demat">(
+    "Savings"
+  );
+  const [accBalance, setAccBalance] = useState<number>(10000);
+  const [accMask, setAccMask] = useState("•••• 9988");
+
+  // Totals calculations
+  const totalAccountBalances = accounts.reduce((acc, a) => acc + a.balance, 0);
+  const totalCreditOwed = cards
+    .filter((c) => c.cardType === "Credit")
+    .reduce((acc, c) => acc + c.currentBalance, 0);
+  const totalCreditLimit = cards
+    .filter((c) => c.cardType === "Credit")
+    .reduce((acc, c) => acc + (c.creditLimit || 0), 0);
+  const availableCredit = totalCreditLimit - totalCreditOwed;
+  const netWorth = totalAccountBalances - totalCreditOwed;
+
+  const handleCreateCard = () => {
+    if (!cardName) return;
+    onAddCard({
+      name: cardName,
+      cardType,
+      network: cardNetwork,
+      cardMask,
+      currentBalance: cardBalance,
+      creditLimit: cardType === "Credit" ? creditLimit : undefined,
+      dueDate: cardType === "Credit" ? cardDueDate : undefined,
+      color: cardType === "Credit" ? "#0f172a" : "#334155",
+    });
+    setShowAddCardModal(false);
+    setCardName("");
+  };
+
+  const handleCreateAccount = () => {
+    if (!accName || !accInstitution) return;
+    onAddAccount({
+      name: accName,
+      institution: accInstitution,
+      type: accType,
+      balance: accBalance,
+      accountNumberMask: accMask,
+      color: "#1e3a8a",
+    });
+    setShowAddAccountModal(false);
+    setAccName("");
+    setAccInstitution("");
+  };
+
+  return (
+    <div id="cards-accounts-portfolio-section" className="space-y-6 mb-6">
+      {/* Portfolio Top Banner: "How Much I Have" */}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-2xl p-6 text-white shadow-md border border-slate-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-white/10">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full">
+                Consolidated Portfolio Overview
+              </span>
+              <span className="text-xs text-slate-300">
+                You have <strong>{cards.length} Cards</strong> & <strong>{accounts.length} Accounts</strong>
+              </span>
+            </div>
+            <h2 className="text-2xl font-black font-display tracking-tight text-white mt-2">
+              How Much I Have:{" "}
+              <span className="text-emerald-400">
+                {isVaultUnlocked ? formatCurrency(netWorth, currency) : "••••••••"}
+              </span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Net liquid wealth calculated from bank accounts, liquid fixed deposits, and investment portfolios minus active card dues.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setShowAddCardModal(true)}
+              className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 border border-white/15"
+            >
+              <Plus className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Link New Card</span>
+            </button>
+            <button
+              onClick={() => setShowAddAccountModal(true)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Bank Account</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Financial Asset Pillars */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 text-xs">
+          <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
+            <span className="text-slate-400 font-medium">Total Bank Balances</span>
+            <p className="text-lg font-bold font-display text-white mt-1">
+              {isVaultUnlocked ? formatCurrency(totalAccountBalances, currency) : "••••"}
+            </p>
+            <span className="text-[10px] text-emerald-400 mt-1 block">Across {accounts.length} accounts</span>
+          </div>
+
+          <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
+            <span className="text-slate-400 font-medium">Total Credit Card Dues</span>
+            <p className="text-lg font-bold font-display text-rose-400 mt-1">
+              {isVaultUnlocked ? formatCurrency(totalCreditOwed, currency) : "••••"}
+            </p>
+            <span className="text-[10px] text-slate-400 mt-1 block">
+              {cards.filter((c) => c.cardType === "Credit").length} active credit cards
+            </span>
+          </div>
+
+          <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
+            <span className="text-slate-400 font-medium">Available Credit Limit</span>
+            <p className="text-lg font-bold font-display text-sky-400 mt-1">
+              {isVaultUnlocked ? formatCurrency(availableCredit, currency) : "••••"}
+            </p>
+            <span className="text-[10px] text-slate-400 mt-1 block">
+              Limit: {isVaultUnlocked ? formatCurrency(totalCreditLimit, currency) : "••••"}
+            </span>
+          </div>
+
+          <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
+            <span className="text-slate-400 font-medium">Credit Utilization</span>
+            <p className="text-lg font-bold font-display text-emerald-400 mt-1">
+              {totalCreditLimit > 0 ? Math.round((totalCreditOwed / totalCreditLimit) * 100) : 0}%
+            </p>
+            <span className="text-[10px] text-emerald-400 mt-1 block">Optimal (&lt;30% recommended)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1: Linked Payment Cards */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-indigo-600" />
+            <h3 className="font-bold text-base font-display text-slate-900">
+              Payment & Credit Cards ({cards.length} Cards Total)
+            </h3>
+          </div>
+          <button
+            onClick={() => setShowAddCardModal(true)}
+            className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Card
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {cards.map((card) => {
+            const isCredit = card.cardType === "Credit";
+            const util =
+              isCredit && card.creditLimit && card.creditLimit > 0
+                ? Math.round((card.currentBalance / card.creditLimit) * 100)
+                : 0;
+
+            return (
+              <div
+                key={card.id}
+                id={`card-${card.id}`}
+                className="relative rounded-2xl p-5 text-white shadow-md flex flex-col justify-between aspect-8/5 overflow-hidden transition-all duration-300 hover:scale-[1.02]"
+                style={{
+                  background:
+                    card.network === "Visa"
+                      ? "linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)"
+                      : card.network === "Mastercard"
+                      ? "linear-gradient(135deg, #7f1d1d 0%, #1e1b4b 100%)"
+                      : "linear-gradient(135deg, #134e4a 0%, #0f172a 100%)",
+                }}
+              >
+                {/* Chip & Network */}
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-7 rounded-md bg-amber-400/80 border border-amber-200 shadow-inner flex items-center justify-center">
+                    <div className="w-5 h-4 border border-amber-700/40 rounded-xs" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold tracking-widest uppercase text-white/70">
+                      {card.cardType}
+                    </span>
+                    <span className="font-extrabold text-sm tracking-wider font-display">{card.network}</span>
+                  </div>
+                </div>
+
+                {/* Card Number Mask */}
+                <div className="my-3">
+                  <span className="font-mono text-base tracking-widest text-slate-200 block">
+                    {card.cardMask}
+                  </span>
+                  <span className="text-xs font-semibold text-white/90 truncate block mt-0.5">
+                    {card.name}
+                  </span>
+                </div>
+
+                {/* Balance & Due Date */}
+                <div className="flex items-end justify-between border-t border-white/10 pt-2 text-xs">
+                  <div>
+                    <span className="text-[9px] uppercase tracking-wider text-slate-400 block">
+                      {isCredit ? "Current Balance Due" : "Linked Debit Account"}
+                    </span>
+                    <span className="font-bold font-display text-white text-sm">
+                      {isVaultUnlocked ? formatCurrency(card.currentBalance, currency) : "••••"}
+                    </span>
+                  </div>
+
+                  {isCredit && card.dueDate && (
+                    <div className="text-right">
+                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Due Date</span>
+                      <span className="text-amber-300 font-semibold text-[11px]">{card.dueDate}</span>
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => onDeleteCard(card.id)}
+                    className="p-1 hover:text-rose-400 text-white/40 transition-colors ml-1"
+                    title="Remove card"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* SECTION 2: Linked Bank Accounts */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-teal-600" />
+            <h3 className="font-bold text-base font-display text-slate-900">
+              Bank Accounts & Investment Portfolios ({accounts.length} Accounts Total)
+            </h3>
+          </div>
+          <button
+            onClick={() => setShowAddAccountModal(true)}
+            className="text-xs text-teal-600 hover:text-teal-800 font-semibold flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Account
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {accounts.map((acc) => (
+            <div
+              key={acc.id}
+              id={`account-${acc.id}`}
+              className="p-4 rounded-xl border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-teal-300 transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-slate-700 border border-slate-200">
+                    {acc.type}
+                  </span>
+                  <button
+                    onClick={() => onDeleteAccount(acc.id)}
+                    className="text-slate-400 hover:text-rose-600 p-1"
+                    title="Remove account"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+                <h4 className="font-bold text-xs text-slate-900">{acc.name}</h4>
+                <p className="text-[11px] text-slate-500">{acc.institution}</p>
+                <span className="text-[10px] font-mono text-slate-400 block mt-1">{acc.accountNumberMask}</span>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+                <span className="text-[10px] text-slate-500">Balance:</span>
+                <span className="font-bold font-display text-sm text-slate-900">
+                  {isVaultUnlocked ? formatCurrency(acc.balance, currency) : "••••"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Add Card Modal */}
+      {showAddCardModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200">
+            <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add Payment Card</h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Card Nickname</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Amazon Pay ICICI"
+                  value={cardName}
+                  onChange={(e) => setCardName(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Card Type</label>
+                  <select
+                    value={cardType}
+                    onChange={(e) => setCardType(e.target.value as any)}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="Credit">Credit Card</option>
+                    <option value="Debit">Debit Card</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Network</label>
+                  <select
+                    value={cardNetwork}
+                    onChange={(e) => setCardNetwork(e.target.value as any)}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="Visa">Visa</option>
+                    <option value="Mastercard">Mastercard</option>
+                    <option value="RuPay">RuPay</option>
+                    <option value="Amex">American Express</option>
+                  </select>
+                </div>
+              </div>
+
+              {cardType === "Credit" && (
+                <>
+                  <div>
+                    <label className="font-semibold text-slate-600 block mb-1">Credit Limit ({currency})</label>
+                    <input
+                      type="number"
+                      value={creditLimit}
+                      onChange={(e) => setCreditLimit(Number(e.target.value))}
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-600 block mb-1">Current Balance Due ({currency})</label>
+                    <input
+                      type="number"
+                      value={cardBalance}
+                      onChange={(e) => setCardBalance(Number(e.target.value))}
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-600 block mb-1">Due Date</label>
+                    <input
+                      type="date"
+                      value={cardDueDate}
+                      onChange={(e) => setCardDueDate(e.target.value)}
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Last 4 Digits Mask</label>
+                <input
+                  type="text"
+                  placeholder="•••• 1234"
+                  value={cardMask}
+                  onChange={(e) => setCardMask(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                onClick={() => setShowAddCardModal(false)}
+                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateCard}
+                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700"
+              >
+                Save Card
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Account Modal */}
+      {showAddAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200">
+            <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add Bank / Demat Account</h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Account Label</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Wealth Growth Demat"
+                  value={accName}
+                  onChange={(e) => setAccName(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Financial Institution</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Zerodha / HDFC Bank"
+                  value={accInstitution}
+                  onChange={(e) => setAccInstitution(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Account Type</label>
+                <select
+                  value={accType}
+                  onChange={(e) => setAccType(e.target.value as any)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                >
+                  <option value="Savings">Savings Account</option>
+                  <option value="Checking">Salary / Checking Account</option>
+                  <option value="Emergency Fund">Emergency Fixed Deposit</option>
+                  <option value="Investment / Demat">Investment / Demat Portfolio</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Current Balance ({currency})</label>
+                <input
+                  type="number"
+                  value={accBalance}
+                  onChange={(e) => setAccBalance(Number(e.target.value))}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">Masked Account Number</label>
+                <input
+                  type="text"
+                  value={accMask}
+                  onChange={(e) => setAccMask(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                onClick={() => setShowAddAccountModal(false)}
+                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateAccount}
+                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700"
+              >
+                Save Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

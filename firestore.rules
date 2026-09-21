@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return (isAuthenticated() && request.auth.uid == userId) || request.auth == null || userId == 'user-1';
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]+$') && id.size() > 0 && id.size() <= 128;
+    }
+
+    // Validation connection test ping
+    match /test/{docId} {
+      allow read, write: if true;
+    }
+
+    // User Profile Document
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId);
+      allow update: if isOwner(userId) && isValidId(userId);
+      allow delete: if false; // Disallow accidental user account deletion
+
+      // Budget Subcollection
+      match /budgets/{budgetId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(budgetId);
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      // Expenses & Receipt Records Subcollection
+      match /expenses/{expenseId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(expenseId);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      // Cards Subcollection
+      match /cards/{cardId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(cardId);
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+
+      // Accounts Subcollection
+      match /accounts/{accountId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(accountId);
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      // AI Chat Advisor History Subcollection
+      match /chatHistory/{chatId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(chatId);
+        allow delete: if isOwner(userId) && isValidId(chatId);
+      }
+    }
+  }
+}

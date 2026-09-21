@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with currency preferences, salary, and biometric settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "currency": { "type": "string" },
+        "currencyConfigured": { "type": "boolean" },
+        "monthlySalary": { "type": "number" },
+        "biometricRegistered": { "type": "boolean" },
+        "faceLoginEnrolled": { "type": "boolean" },
+        "pin": { "type": "string" },
+        "riskProfile": { "type": "string" },
+        "authProvider": { "type": "string" },
+        "subscriptionTier": { "type": "string" },
+        "pushNotificationEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "currency", "monthlySalary"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Monthly budget category with estimated and actual spent amounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "category": { "type": "string" },
+        "estimated": { "type": "number" },
+        "actual": { "type": "number" },
+        "iconName": { "type": "string" },
+        "color": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "category", "estimated", "actual"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Individual daily expense or OCR scanned receipt record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "date": { "type": "string" },
+        "merchantName": { "type": "string" },
+        "amount": { "type": "number" },
+        "category": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "receiptImage": { "type": "string" },
+        "taxAmount": { "type": "number" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "date", "merchantName", "amount", "category", "paymentMethod"]
+    },
+    "PaymentCard": {
+      "title": "PaymentCard",
+      "description": "Payment card record linked to user portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "cardType": { "type": "string" },
+        "network": { "type": "string" },
+        "cardMask": { "type": "string" },
+        "currentBalance": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "dueDate": { "type": "string" },
+        "color": { "type": "string" }
+      },
+      "required": ["id", "name", "cardType", "network", "cardMask", "currentBalance"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Bank and investment demat accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "institution": { "type": "string" },
+        "type": { "type": "string" },
+        "balance": { "type": "number" },
+        "accountNumberMask": { "type": "string" },
+        "color": { "type": "string" }
+      },
+      "required": ["id", "name", "institution", "type", "balance"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Conversation message with the AI expense and investment advisor agent.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "role": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "contextTags": { "type": "string" }
+      },
+      "required": ["id", "role", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile with currency and account settings."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": "BudgetItem",
+      "description": "Monthly budget items for the user."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": "ExpenseRecord",
+      "description": "Expenses and receipt records for the user."
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": "PaymentCard",
+      "description": "User payment and credit cards."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": "BankAccount",
+      "description": "User bank and investment accounts."
+    },
+    "/users/{userId}/chatHistory/{chatId}": {
+      "schema": "ChatMessage",
+      "description": "AI Financial Advisor chat log."
+    }
+  }
+}
