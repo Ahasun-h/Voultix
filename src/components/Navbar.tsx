@@ -17,6 +17,16 @@ import {
   User as UserIcon,
   ChevronDown,
   Home,
+  LayoutDashboard,
+  Camera,
+  Wallet,
+  Receipt,
+  PieChart,
+  Landmark,
+  TrendingUp,
+  CloudCheck,
+  Globe,
+  Settings,
 } from "lucide-react";
 import { UserProfile, BudgetAlert } from "../types";
 import { formatCurrency } from "../utils/finance";
@@ -76,40 +86,41 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isLoggedIn = !!currentUser && !currentUser.isAnonymous;
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-4">
-          {/* Logo & Brand */}
+        {/* Main Header Bar */}
+        <div className="flex items-center justify-between h-16 gap-3 sm:gap-6">
+          {/* Left: Brand Logo & Title */}
           <div
             onClick={onNavigateToLanding}
-            className={`flex items-center gap-3 ${
-              onNavigateToLanding ? "cursor-pointer hover:opacity-90 transition-opacity" : ""
+            className={`flex items-center gap-3 shrink-0 ${
+              onNavigateToLanding ? "cursor-pointer group" : ""
             }`}
-            title={onNavigateToLanding ? "Back to Voultix Landing Page" : undefined}
+            title={onNavigateToLanding ? "Back to Voultix Home" : undefined}
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-400 flex items-center justify-center text-white shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform">
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-lg text-slate-900 tracking-tight font-display">
-                  Voultix <span className="text-emerald-600">AI</span>
+                <span className="font-extrabold text-xl text-slate-900 tracking-tight font-display">
+                  Voultix <span className="text-emerald-600 font-black">AI</span>
                 </span>
-                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full">
-                  OCR Assistant
+                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100/80 text-emerald-800 rounded-full border border-emerald-200/60 hidden sm:inline-block">
+                  Fintech Copilot
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                Smart Budgeting • Receipt OCR • Financial Health Ratios
+              <p className="text-[11px] text-slate-400 font-medium hidden md:block">
+                Zero-Trust Vault • OCR Ingestion • 50/30/20 Planner
               </p>
             </div>
           </div>
 
-          {/* Quick Metrics Bar: Cards & Accounts count + Vault Balance */}
-          <div className="hidden lg:flex items-center gap-4 bg-slate-50 border border-slate-200/80 px-4 py-1.5 rounded-xl text-xs">
+          {/* Center: Quick Net Worth & Asset Summary */}
+          <div className="hidden lg:flex items-center gap-3 bg-slate-50/90 border border-slate-200/80 px-4 py-1.5 rounded-2xl text-xs">
             <div className="flex items-center gap-2 pr-3 border-r border-slate-200">
-              <span className="text-slate-500 font-medium">Net Liquidity:</span>
-              <span className="font-bold text-slate-900 text-sm">
+              <span className="text-slate-400 font-medium">Net Liquidity:</span>
+              <span className="font-bold text-slate-900 text-sm font-display tracking-tight">
                 {isVaultUnlocked ? formatCurrency(totalLiquidNetWorth, currency) : "••••••••"}
               </span>
             </div>
@@ -117,6 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={() => setActiveTab("accounts")}
               className="flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 font-medium transition-colors"
+              title="View Linked Cards"
             >
               <CreditCard className="w-3.5 h-3.5 text-indigo-500" />
               <span>
@@ -129,6 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={() => setActiveTab("accounts")}
               className="flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 font-medium transition-colors"
+              title="View Linked Bank Accounts"
             >
               <Building2 className="w-3.5 h-3.5 text-teal-600" />
               <span>
@@ -137,43 +150,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {/* Right Action Tools */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Firebase Cloud Sync Status */}
-            <div
-              className="hidden lg:flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-              title="Cloud Database Synced via Firebase Firestore"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>Firebase Synced</span>
-            </div>
-
+          {/* Right Action Tools Cluster */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {/* Currency Selector Pill */}
-            {onOpenCurrencyModal ? (
+            {onOpenCurrencyModal && (
               <button
                 type="button"
                 id="currency-pill-btn"
                 onClick={onOpenCurrencyModal}
-                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 transition-colors shadow-2xs"
-                title="Change Currency"
+                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 transition-all active:scale-95"
+                title="Change Active Currency"
               >
                 <span className="text-emerald-700 font-extrabold font-display">{currency}</span>
-                <span className="hidden sm:inline">Currency</span>
+                <span className="hidden sm:inline font-semibold">Currency</span>
               </button>
-            ) : (
-              <select
-                id="currency-select"
-                value={currency}
-                onChange={(e) => onChangeCurrency(e.target.value)}
-                className="text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-              >
-                <option value="₹">₹ INR (Rupee)</option>
-                <option value="$">$ USD (Dollar)</option>
-                <option value="€">€ EUR (Euro)</option>
-                <option value="£">£ GBP (Pound)</option>
-                <option value="৳">৳ BDT (Taka)</option>
-                <option value="AED">AED (Dirham)</option>
-              </select>
             )}
 
             {/* AI Financial Guide Trigger */}
@@ -182,143 +172,172 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 id="ai-guide-navbar-btn"
                 onClick={onOpenAiAdvisor}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors shadow-2xs"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs"
                 title="Open AI Expense & Investment Advisor"
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-                <span className="hidden md:inline">AI Guide</span>
+                <span className="hidden sm:inline">AI Guide</span>
               </button>
             )}
 
-            {/* Pro / Subscription Tier Trigger */}
-            {onOpenSubscriptionModal && (
-              <button
-                type="button"
-                id="subscription-tier-navbar-btn"
-                onClick={onOpenSubscriptionModal}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs ${
-                  isPro
-                    ? "bg-amber-400 text-slate-950 font-black hover:bg-amber-300"
-                    : "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300"
-                }`}
-                title={isPro ? "Pro Member (Ad-Free & High Token AI)" : "Upgrade to Pro for Ad-Free & High Token AI"}
-              >
-                <Crown className={`w-3.5 h-3.5 ${isPro ? "text-slate-950" : "text-amber-600"}`} />
-                <span className="hidden sm:inline">{isPro ? "Pro VIP" : "Go Ad-Free"}</span>
-              </button>
-            )}
-
-            {/* Enterprise Admin Dashboard Link (Route: /admin) */}
-            {onNavigateToAdmin && (
-              <button
-                type="button"
-                id="admin-portal-navbar-btn"
-                onClick={onNavigateToAdmin}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 transition-colors shadow-2xs"
-                title="Open Enterprise Admin Dashboard (URL: /admin)"
-              >
-                <Shield className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="hidden sm:inline">Admin</span>
-                <span className="text-[10px] text-slate-400 font-normal">/admin</span>
-              </button>
-            )}
-
-            {/* Web App Push Notifications Trigger (PC & Mobile) */}
-            {onOpenPushNotifications && (
-              <button
-                type="button"
-                id="push-notifications-navbar-btn"
-                onClick={onOpenPushNotifications}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition-all shadow-2xs"
-                title="Manage Web Push Notifications for PC and Mobile"
-              >
-                <BellRing className="w-3.5 h-3.5 text-emerald-600 animate-bounce" />
-                <span className="hidden md:inline">Push Alerts</span>
-              </button>
-            )}
-
-            {/* Real-time Budget Alerts Bell */}
+            {/* Vault Biometric Privacy Toggle Button */}
             <button
-              id="budget-alerts-bell-btn"
-              onClick={onOpenAlerts}
-              className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
-              title="Budget & Overspending Alerts"
-            >
-              <Bell className="w-5 h-5" />
-              {unreadAlertsCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center animate-pulse">
-                  {unreadAlertsCount}
-                </span>
-              )}
-            </button>
-
-            {/* Biometric Vault Lock Toggle Button */}
-            <button
-              id="toggle-vault-lock-btn"
+              type="button"
+              id="vault-lock-toggle-btn"
               onClick={onToggleVaultLock}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 border ${
                 isVaultUnlocked
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
-                  : "bg-slate-900 text-white border-slate-800 hover:bg-slate-800"
+                  ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
+                  : "bg-slate-900 hover:bg-slate-800 text-white border-slate-800"
               }`}
+              title={
+                isVaultUnlocked
+                  ? "Vault is Unlocked. Click to activate Biometric Privacy Shield."
+                  : "Vault is Locked. Click to verify biometric credentials and reveal sensitive financial data."
+              }
             >
               {isVaultUnlocked ? (
                 <>
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span className="hidden sm:inline">Vault Unlocked</span>
-                  <span title="Click to Lock" className="inline-flex items-center">
-                    <Lock className="w-3 h-3 text-slate-400 ml-1 hover:text-rose-600" />
-                  </span>
+                  <Unlock className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="hidden md:inline">Unlocked</span>
                 </>
               ) : (
                 <>
-                  <Fingerprint className="w-4 h-4 text-emerald-400" />
-                  <span>Biometric Unlock</span>
+                  <Lock className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden md:inline">Locked</span>
                 </>
               )}
             </button>
 
-            {/* User Login / Account Dropdown */}
-            <div className="relative pl-2 border-l border-slate-200">
+            {/* Real-time Budget Alerts Bell */}
+            <button
+              type="button"
+              id="realtime-alerts-bell-btn"
+              onClick={onOpenAlerts}
+              className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+              title={`${unreadAlertsCount} Unread Budget Alerts`}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadAlertsCount > 0 && (
+                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white animate-pulse" />
+              )}
+            </button>
+
+            {/* User Profile & Consolidated Settings Dropdown */}
+            <div className="relative">
               {isLoggedIn ? (
-                <div className="relative">
+                <div>
                   <button
                     type="button"
-                    id="user-account-menu-btn"
+                    id="user-profile-menu-btn"
                     onClick={() => setShowUserDropdown(!showUserDropdown)}
-                    className="flex items-center gap-2 p-1 pr-2 rounded-full border border-slate-200 hover:border-slate-300 bg-slate-50 hover:bg-slate-100 transition-all shadow-2xs"
+                    className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 bg-slate-100/80 hover:bg-slate-200/70 border border-slate-200/80 rounded-2xl transition-all"
                   >
-                    <img
-                      src={userProfile.avatarUrl}
-                      alt={userProfile.name}
-                      className="w-7 h-7 rounded-full object-cover"
-                    />
-                    <div className="text-left hidden lg:block max-w-[100px] truncate">
-                      <div className="text-[11px] font-bold text-slate-900 truncate">
-                        {userProfile.name}
+                    <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                      {userProfile.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="text-left hidden md:block">
+                      <div className="text-xs font-bold text-slate-800 leading-tight truncate max-w-[90px]">
+                        {userProfile.name.split(" ")[0]}
                       </div>
-                      <div className="text-[9px] text-emerald-600 font-semibold uppercase tracking-wider">
-                        {userProfile.authProvider || "Online"}
+                      <div className="text-[10px] text-emerald-600 font-semibold leading-tight">
+                        {isPro ? "Pro VIP" : "Free Tier"}
                       </div>
                     </div>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                   </button>
 
-                  {/* Dropdown Menu */}
+                  {/* Enriched User Dropdown Menu */}
                   {showUserDropdown && (
-                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                      <div className="px-4 py-2 border-b border-slate-100">
+                    <div className="absolute right-0 mt-2 w-64 bg-white/95 backdrop-blur-2xl rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 animate-in fade-in zoom-in-95">
+                      {/* User Info Header */}
+                      <div className="px-4 py-2.5 border-b border-slate-100">
                         <div className="text-xs font-bold text-slate-900 truncate">
                           {userProfile.name}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
                           {userProfile.email}
                         </div>
-                        <span className="inline-block mt-1 px-1.5 py-0.5 bg-emerald-50 text-emerald-700 text-[9px] font-bold rounded-md border border-emerald-200 uppercase">
-                          {userProfile.authProvider ? `${userProfile.authProvider} Authenticated` : "Logged In"}
-                        </span>
+                        <div className="flex items-center gap-2 mt-2">
+                          <span
+                            className={`px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-md tracking-wider ${
+                              isPro
+                                ? "bg-amber-100 text-amber-900 border border-amber-300"
+                                : "bg-slate-100 text-slate-700 border border-slate-200"
+                            }`}
+                          >
+                            {isPro ? "Pro Member" : "Free Tier"}
+                          </span>
+                          <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-semibold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            {firebaseConnected ? "Cloud Synced" : "Local Mode"}
+                          </span>
+                        </div>
                       </div>
 
+                      {/* Pro Upgrade Option */}
+                      {onOpenSubscriptionModal && !isPro && (
+                        <div className="p-2 border-b border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowUserDropdown(false);
+                              onOpenSubscriptionModal();
+                            }}
+                            className="w-full text-left p-2.5 bg-gradient-to-r from-amber-500/10 to-amber-600/15 hover:from-amber-500/20 hover:to-amber-600/25 border border-amber-400/40 rounded-xl flex items-center justify-between transition-all"
+                          >
+                            <div className="flex items-center gap-2">
+                              <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+                              <div>
+                                <div className="text-xs font-bold text-amber-950">Upgrade to Pro</div>
+                                <div className="text-[10px] text-amber-700">Ad-Free + 2k AI Tokens</div>
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-bold text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded-lg">
+                              Pro
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Admin Portal Link */}
+                      {onNavigateToAdmin && (
+                        <button
+                          type="button"
+                          id="admin-portal-dropdown-btn"
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            onNavigateToAdmin();
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Shield className="w-4 h-4 text-indigo-600" />
+                            <span className="font-semibold">Admin Portal</span>
+                          </div>
+                          <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+                            /admin
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Push Notification Manager */}
+                      {onOpenPushNotifications && (
+                        <button
+                          type="button"
+                          id="push-alerts-dropdown-btn"
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            onOpenPushNotifications();
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                        >
+                          <BellRing className="w-4 h-4 text-emerald-600" />
+                          <span>Push Notification Alerts</span>
+                        </button>
+                      )}
+
+                      {/* Home / Marketing Site */}
                       {onNavigateToLanding && (
                         <button
                           type="button"
@@ -326,54 +345,43 @@ export const Navbar: React.FC<NavbarProps> = ({
                             setShowUserDropdown(false);
                             onNavigateToLanding();
                           }}
-                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                         >
-                          <Home className="w-3.5 h-3.5 text-slate-600" />
-                          <span>Home & Marketing Site</span>
+                          <Home className="w-4 h-4 text-slate-500" />
+                          <span>Home & Landing Site</span>
                         </button>
                       )}
 
-                      {onOpenPushNotifications && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowUserDropdown(false);
-                            onOpenPushNotifications();
-                          }}
-                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                        >
-                          <BellRing className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Push Notification Settings</span>
-                        </button>
-                      )}
+                      {/* Account Management & Sign Out */}
+                      <div className="border-t border-slate-100 mt-1 pt-1">
+                        {onOpenAuthModal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowUserDropdown(false);
+                              onOpenAuthModal();
+                            }}
+                            className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                          >
+                            <UserIcon className="w-4 h-4 text-slate-500" />
+                            <span>Switch / Link Account</span>
+                          </button>
+                        )}
 
-                      {onOpenAuthModal && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowUserDropdown(false);
-                            onOpenAuthModal();
-                          }}
-                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                        >
-                          <UserIcon className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Switch / Link Account</span>
-                        </button>
-                      )}
-
-                      {onSignOut && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowUserDropdown(false);
-                            onSignOut();
-                          }}
-                          className="w-full text-left px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-2 border-t border-slate-100"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>Sign Out</span>
-                        </button>
-                      )}
+                        {onSignOut && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowUserDropdown(false);
+                              onSignOut();
+                            }}
+                            className="w-full text-left px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 transition-colors"
+                          >
+                            <LogOut className="w-4 h-4" />
+                            <span className="font-semibold">Sign Out</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -382,7 +390,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   id="open-auth-modal-btn"
                   onClick={onOpenAuthModal}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Login / Register</span>
@@ -392,30 +400,35 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="flex space-x-1 border-t border-slate-100 py-1 overflow-x-auto no-scrollbar">
+        {/* Modern Segmented Navigation Tabs */}
+        <nav className="flex space-x-1.5 border-t border-slate-100/90 py-2 overflow-x-auto no-scrollbar">
           {[
-            { id: "overview", label: "Dashboard & Health" },
-            { id: "ocr_scanner", label: "📸 Receipt OCR Scanner" },
-            { id: "budget_planner", label: "Monthly Budget & Alerts" },
-            { id: "daily_expenses", label: "Daily Expenses Log" },
-            { id: "analytics", label: "Visual Analytics" },
-            { id: "accounts", label: "Cards & Accounts" },
-            { id: "investment", label: "AI Investment Advisor" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              id={`nav-tab-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
-                activeTab === tab.id
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { id: "overview", label: "Dashboard & Health", icon: LayoutDashboard },
+            { id: "ocr_scanner", label: "Receipt OCR", icon: Camera },
+            { id: "budget_planner", label: "Monthly Budget", icon: Wallet },
+            { id: "daily_expenses", label: "Daily Expenses", icon: Receipt },
+            { id: "analytics", label: "Visual Analytics", icon: PieChart },
+            { id: "accounts", label: "Cards & Accounts", icon: Landmark },
+            { id: "investment", label: "AI Investment Advisor", icon: TrendingUp },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`nav-tab-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all duration-200 ${
+                  isActive
+                    ? "bg-emerald-600 text-white shadow-xs font-bold"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/90 font-medium"
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-500"}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </nav>
       </div>
     </header>

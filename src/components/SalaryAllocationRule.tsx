@@ -98,89 +98,128 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
   ];
 
   return (
-    <div id="salary-allocation-rule-card" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 mb-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+    <div
+      id="salary-allocation-rule-card"
+      className="bg-white/90 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-6 sm:p-7 mb-6"
+    >
+      {/* Header Deck & Interactive Simulation */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100/90">
         <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-lg font-bold font-display text-slate-900 tracking-tight">
-              Optimal 35/25/15/15/10 Salary Breakdown
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+              <Calculator className="w-4 h-4" />
+            </div>
+            <h3 className="text-lg font-extrabold font-display text-slate-900 tracking-tight">
+              Optimal 35/25/15/15/10 Salary Architecture
             </h3>
-            <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full">
-              Ideal Financial Model
+            <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 rounded-full border border-purple-200/60 hidden sm:inline-block">
+              Fiduciary Formula
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
             Comparing your actual monthly spending against the recommended 5-pillar allocation strategy.
           </p>
         </div>
 
-        {/* Salary Input / Quick Toggle */}
-        <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 p-2 rounded-xl">
-          <label className="text-xs font-semibold text-slate-600">Monthly Salary:</label>
+        {/* Salary Input / Quick Simulator */}
+        <div className="flex items-center gap-2.5 bg-slate-50/90 border border-slate-200/80 px-3 py-1.5 rounded-2xl">
+          <label className="text-xs font-semibold text-slate-500">Monthly Base:</label>
           <div className="relative">
             <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold">{currency}</span>
             <input
               type="number"
               value={simulationSalary}
               onChange={(e) => setSimulationSalary(Number(e.target.value) || 0)}
-              className="w-28 pl-6 pr-2 py-1 text-xs font-bold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-28 pl-6 pr-2 py-1 text-xs font-bold bg-white border border-slate-300/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
             />
           </div>
           <button
             onClick={() => setSimulationSalary(currentSalary)}
-            className="text-[11px] text-emerald-600 hover:text-emerald-700 font-semibold underline"
+            className="text-[11px] text-emerald-600 hover:text-emerald-700 font-bold hover:underline transition-colors"
           >
             Reset
           </button>
         </div>
       </div>
 
+      {/* Visual Stacked Multi-Segment Allocation Bar */}
+      <div className="pt-6 pb-2">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-2">
+          <span>Ideal Portfolio Distribution (100% of Base)</span>
+          <span className="font-mono text-slate-700">{formatCurrency(simulationSalary, currency)}</span>
+        </div>
+        <div className="w-full h-3 rounded-full overflow-hidden flex bg-slate-100 shadow-inner">
+          <div style={{ width: "35%" }} className="bg-amber-500 h-full" title="Household 35%" />
+          <div style={{ width: "25%" }} className="bg-purple-600 h-full" title="Investments 25%" />
+          <div style={{ width: "15%" }} className="bg-sky-500 h-full" title="Travel & Transit 15%" />
+          <div style={{ width: "15%" }} className="bg-rose-500 h-full" title="Personal 15%" />
+          <div style={{ width: "10%" }} className="bg-emerald-600 h-full" title="Emergency 10%" />
+        </div>
+        <div className="flex justify-between items-center text-[10px] text-slate-400 mt-1.5 font-medium px-1">
+          <span className="text-amber-600 font-bold">35% Home</span>
+          <span className="text-purple-600 font-bold">25% Inv</span>
+          <span className="text-sky-600 font-bold">15% Travel</span>
+          <span className="text-rose-600 font-bold">15% Life</span>
+          <span className="text-emerald-600 font-bold">10% Emg</span>
+        </div>
+      </div>
+
       {/* Grid of 5 Allocation Pillars */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 pt-4">
         {rules.map((rule, idx) => {
           const Icon = rule.icon;
           const targetAmount = Math.round((simulationSalary * rule.percentage) / 100);
           const variance = rule.actualAmount - targetAmount;
           const isOver = variance > 0;
+          const fillRatio = Math.min(100, Math.round((rule.actualAmount / Math.max(1, targetAmount)) * 100));
 
           return (
             <div
               key={rule.id}
-              className={`p-4 rounded-xl border ${rule.borderColor} ${rule.bgColor} flex flex-col justify-between`}
+              className={`p-4 rounded-2xl border ${rule.borderColor} bg-white hover:bg-slate-50/70 transition-all flex flex-col justify-between shadow-2xs`}
             >
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-slate-400">{idx + 1}.</span>
-                  <div className={`p-1.5 rounded-lg ${rule.color} text-white`}>
-                    <Icon className="w-4 h-4" />
+                  <span className="text-[10px] font-bold text-slate-400 font-mono">#{idx + 1}</span>
+                  <div className={`p-1.5 rounded-xl ${rule.color} text-white shadow-2xs`}>
+                    <Icon className="w-3.5 h-3.5" />
                   </div>
                 </div>
-                <h4 className="font-bold text-xs text-slate-900">{rule.title}</h4>
+                <h4 className="font-bold text-xs text-slate-900 leading-tight">{rule.title}</h4>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-xs text-slate-500 font-mono">
-                    {simulationSalary} × {rule.factor} =
-                  </span>
-                  <span className={`text-sm font-extrabold font-display ${rule.textColor}`}>
+                  <span className={`text-base font-black font-display ${rule.textColor}`}>
                     {isVaultUnlocked ? formatCurrency(targetAmount, currency) : "••••"}
                   </span>
+                  <span className="text-[10px] text-slate-400 font-bold">({rule.percentage}%)</span>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2 leading-relaxed">{rule.description}</p>
+                <p className="text-[10px] text-slate-500 mt-1.5 leading-snug line-clamp-2">
+                  {rule.description}
+                </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-200/60 text-[11px]">
-                <div className="flex justify-between items-center text-slate-600">
+              <div className="mt-4 pt-3 border-t border-slate-100 text-[11px]">
+                {/* Micro progress meter */}
+                <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mb-2">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      isOver ? "bg-rose-500" : "bg-emerald-500"
+                    }`}
+                    style={{ width: `${fillRatio}%` }}
+                  />
+                </div>
+                <div className="flex justify-between items-center text-slate-500 text-[10px]">
                   <span>Actual:</span>
-                  <span className="font-bold">
+                  <span className="font-bold text-slate-800">
                     {isVaultUnlocked ? formatCurrency(rule.actualAmount, currency) : "••••"}
                   </span>
                 </div>
-                <div className="flex justify-between items-center mt-1">
-                  <span className="text-slate-500">Status:</span>
+                <div className="flex justify-between items-center mt-1 text-[10px]">
+                  <span>Status:</span>
                   <span
-                    className={`font-semibold text-[10px] ${
+                    className={`px-1.5 py-0.5 rounded-md font-bold text-[9px] uppercase tracking-wider ${
                       isOver && rule.id === "personal"
-                        ? "text-rose-600 font-bold"
-                        : "text-emerald-700"
+                        ? "bg-rose-100 text-rose-700"
+                        : "bg-emerald-100 text-emerald-800"
                     }`}
                   >
                     {isOver && rule.id === "personal"

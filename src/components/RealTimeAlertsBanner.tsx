@@ -24,25 +24,41 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
 
   return (
     <>
-      {/* Top Floating Critical Warning if any critical unread alerts exist */}
+      {/* Modern Floating Glassmorphic Critical Warning Card */}
       {criticalAlerts.length > 0 && !isOpen && (
-        <div
-          id="real-time-critical-alert-banner"
-          className="bg-rose-600 text-white px-4 py-2.5 shadow-md flex items-center justify-between text-xs sm:text-sm font-medium animate-pulse"
-        >
-          <div className="flex items-center gap-2 max-w-4xl mx-auto">
-            <AlertOctagon className="w-4 h-4 shrink-0 text-rose-200" />
-            <span>
-              <strong>Budget Overrun Detected:</strong> {criticalAlerts[0].title} —{" "}
-              {criticalAlerts[0].message}
-            </span>
-          </div>
-          <button
-            onClick={onNavigateToBudget}
-            className="shrink-0 ml-3 underline underline-offset-2 hover:text-rose-100 flex items-center gap-1 font-semibold"
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-3">
+          <div
+            id="real-time-critical-alert-banner"
+            className="bg-rose-50/90 backdrop-blur-md border border-rose-200/80 rounded-2xl p-3 sm:px-5 sm:py-3 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-sm text-rose-950 transition-all"
           >
-            Review Budget <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-200 flex items-center justify-center shrink-0">
+                <AlertOctagon className="w-4 h-4 text-rose-600" />
+              </div>
+              <div className="text-xs sm:text-sm">
+                <span className="font-bold text-rose-900">Budget Warning:</span>{" "}
+                <span className="font-medium text-rose-800">
+                  {criticalAlerts[0].title} — {criticalAlerts[0].message}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              <button
+                onClick={onNavigateToBudget}
+                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+              >
+                <span>Review Budget</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => onDismissAlert(criticalAlerts[0].id)}
+                className="p-1.5 text-rose-400 hover:text-rose-700 rounded-lg hover:bg-rose-100/50 transition-colors"
+                title="Dismiss banner"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

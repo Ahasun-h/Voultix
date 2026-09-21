@@ -44,11 +44,18 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
     scoreRating,
   } = metrics;
 
-  // Determine score color
+  // Determine score color and gradients
   const scoreColor =
-    healthScore >= 75 ? "text-emerald-600" : healthScore >= 60 ? "text-amber-500" : "text-rose-500";
-  const strokeColor =
-    healthScore >= 75 ? "#059669" : healthScore >= 60 ? "#f59e0b" : "#e11d48";
+    healthScore >= 75
+      ? "text-emerald-600"
+      : healthScore >= 60
+      ? "text-amber-500"
+      : "text-rose-500";
+
+  const gradientStart =
+    healthScore >= 75 ? "#10b981" : healthScore >= 60 ? "#f59e0b" : "#f43f5e";
+  const gradientEnd =
+    healthScore >= 75 ? "#06b6d4" : healthScore >= 60 ? "#f97316" : "#e11d48";
 
   // SVG circular gauge math
   const radius = 52;
@@ -56,50 +63,64 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
   const strokeDashoffset = circumference - (healthScore / 100) * circumference;
 
   return (
-    <div id="financial-health-card" className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 mb-6">
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
+    <div
+      id="financial-health-card"
+      className="bg-white/90 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-6 sm:p-7 mb-6"
+    >
+      {/* Header Deck */}
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-100/90">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold font-display text-slate-900 tracking-tight">
-              Financial Health & Automatic Ratios
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <h2 className="text-xl font-extrabold font-display text-slate-900 tracking-tight">
+              Executive Health & Automatic Ratios
             </h2>
-            <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-              Auto-Calculated
+            <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100/80">
+              Real-time
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1 max-w-xl">
-            Real-time calculation of your savings rate, debt-to-income (DTI) ratio, liquid runway, and card/account portfolio.
+          <p className="text-xs text-slate-500 mt-1.5 max-w-xl leading-relaxed">
+            Continuous autonomous analysis of your savings rate, debt-to-income (DTI) ratio, liquid runway, and asset allocations.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <button
             onClick={onOpenCardsAccounts}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition-colors flex items-center gap-2"
+            className="px-4 py-2 bg-slate-100/90 hover:bg-slate-200/80 text-slate-800 text-xs font-bold rounded-xl transition-all active:scale-95 flex items-center gap-2 border border-slate-200/80"
           >
-            <CreditCard className="w-4 h-4 text-indigo-600" />
+            <CreditCard className="w-3.5 h-3.5 text-indigo-600" />
             <span>{cardCount} Cards & {accountCount} Accounts</span>
           </button>
           <button
             onClick={onOpenAdvisor}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center gap-2"
+            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-2"
           >
-            <TrendingUp className="w-4 h-4" />
+            <TrendingUp className="w-3.5 h-3.5" />
             <span>Optimize With AI</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-6 items-center">
+      {/* KPI Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 pt-6 items-stretch">
         {/* Metric 1: Financial Health Score Gauge */}
-        <div className="flex items-center gap-4 bg-slate-50/70 p-4 rounded-xl border border-slate-100">
+        <div className="flex items-center gap-4 bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 transition-all">
           <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="scoreGaugeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={gradientStart} />
+                  <stop offset="100%" stopColor={gradientEnd} />
+                </linearGradient>
+              </defs>
               <circle
                 cx="60"
                 cy="60"
                 r={radius}
-                className="text-slate-200"
+                className="text-slate-200/80"
                 strokeWidth="10"
                 stroke="currentColor"
                 fill="transparent"
@@ -108,7 +129,7 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
                 cx="60"
                 cy="60"
                 r={radius}
-                stroke={strokeColor}
+                stroke="url(#scoreGaugeGradient)"
                 strokeWidth="10"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -118,101 +139,135 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
               />
             </svg>
             <div className="absolute flex flex-col items-center justify-center text-center">
-              <span className={`text-2xl font-black font-display tracking-tighter ${scoreColor}`}>
+              <span className={`text-2xl font-black font-display tracking-tight ${scoreColor}`}>
                 {healthScore}
               </span>
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">/ 100</span>
             </div>
           </div>
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Health Index</span>
-            <h3 className="text-sm font-bold text-slate-900 mt-0.5">{scoreRating} Standing</h3>
-            <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Health Index</span>
+            <h3 className="text-sm font-extrabold text-slate-900 mt-0.5">{scoreRating} Standing</h3>
+            <p className="text-[11px] text-slate-500 mt-1 leading-snug">
               {healthScore >= 75
-                ? "Optimal savings and low debt burden."
+                ? "Optimal savings and disciplined debt burden."
                 : "Reduce non-essential shopping to reach 80+."}
             </p>
           </div>
         </div>
 
         {/* Metric 2: Savings Ratio */}
-        <div className="bg-slate-50/70 p-4 rounded-xl border border-slate-100">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Savings Ratio</span>
-            <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg">
-              <Percent className="w-3.5 h-3.5" />
+        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Savings Ratio</span>
+              <div className="p-1.5 bg-emerald-100/80 text-emerald-700 rounded-xl">
+                <Percent className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-display text-emerald-700">{savingsRatio}%</span>
+              <span className="text-[11px] text-slate-400 font-medium">Target: 35%</span>
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black font-display text-emerald-700">{savingsRatio}%</span>
-            <span className="text-[11px] text-slate-400">Target: 35%</span>
-          </div>
-          {/* Progress Bar */}
-          <div className="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
-            <div
-              className="bg-emerald-500 h-full rounded-full transition-all duration-700"
-              style={{ width: `${Math.min(100, (savingsRatio / 35) * 100)}%` }}
-            />
-          </div>
-          <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1.5">
-            <span>Total Saved: {isVaultUnlocked ? formatCurrency(monthlySavings, currency) : "••••"}</span>
-            <span className="font-semibold text-emerald-600">25% Inv + 10% Emg</span>
+
+          <div className="mt-3">
+            {/* Progress Bar */}
+            <div className="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-gradient-to-r from-emerald-500 to-teal-500 h-full rounded-full transition-all duration-700"
+                style={{ width: `${Math.min(100, (savingsRatio / 35) * 100)}%` }}
+              />
+            </div>
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
+              <span>Saved: {isVaultUnlocked ? formatCurrency(monthlySavings, currency) : "••••"}</span>
+              <span className="font-bold text-emerald-600">25% Inv + 10% Emg</span>
+            </div>
           </div>
         </div>
 
         {/* Metric 3: Debt-to-Income (DTI) Ratio */}
-        <div className="bg-slate-50/70 p-4 rounded-xl border border-slate-100">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Debt-to-Income (DTI)</span>
-            <div className={`p-1.5 rounded-lg ${debtToIncomeRatio <= 20 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-              <CreditCard className="w-3.5 h-3.5" />
+        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Debt-to-Income (DTI)</span>
+              <div
+                className={`p-1.5 rounded-xl ${
+                  debtToIncomeRatio <= 20
+                    ? "bg-emerald-100/80 text-emerald-700"
+                    : "bg-amber-100/80 text-amber-700"
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span
+                className={`text-2xl font-black font-display ${
+                  debtToIncomeRatio <= 20 ? "text-emerald-700" : "text-amber-600"
+                }`}
+              >
+                {debtToIncomeRatio}%
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">
+                {debtToIncomeRatio <= 20 ? "Healthy (<20%)" : "Moderate (20-35%)"}
+              </span>
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={`text-2xl font-black font-display ${debtToIncomeRatio <= 20 ? "text-emerald-700" : "text-amber-600"}`}>
-              {debtToIncomeRatio}%
-            </span>
-            <span className="text-[11px] text-slate-400">
-              {debtToIncomeRatio <= 20 ? "Healthy (<20%)" : "Moderate (20-35%)"}
-            </span>
-          </div>
-          {/* Progress Bar */}
-          <div className="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-700 ${debtToIncomeRatio <= 20 ? "bg-emerald-500" : "bg-amber-500"}`}
-              style={{ width: `${Math.min(100, (debtToIncomeRatio / 40) * 100)}%` }}
-            />
-          </div>
-          <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1.5">
-            <span>Debt Due: {isVaultUnlocked ? formatCurrency(totalDebtPayments, currency) : "••••"}</span>
-            <span className="font-semibold text-slate-600">No overdue fines</span>
+
+          <div className="mt-3">
+            {/* Progress Bar */}
+            <div className="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${
+                  debtToIncomeRatio <= 20
+                    ? "bg-emerald-500"
+                    : debtToIncomeRatio <= 35
+                    ? "bg-amber-500"
+                    : "bg-rose-500"
+                }`}
+                style={{ width: `${Math.min(100, (debtToIncomeRatio / 50) * 100)}%` }}
+              />
+            </div>
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
+              <span>Debt Due: {isVaultUnlocked ? formatCurrency(totalDebtPayments, currency) : "••••"}</span>
+              <span className="text-slate-400">No overdue fines</span>
+            </div>
           </div>
         </div>
 
-        {/* Metric 4: Emergency Fund Runway & Cards/Accounts */}
-        <div className="bg-slate-50/70 p-4 rounded-xl border border-slate-100">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Emergency Runway</span>
-            <div className="p-1.5 bg-indigo-100 text-indigo-700 rounded-lg">
-              <ShieldCheck className="w-3.5 h-3.5" />
+        {/* Metric 4: Emergency Liquid Runway */}
+        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Emergency Runway</span>
+              <div className="p-1.5 bg-blue-100/80 text-blue-700 rounded-xl">
+                <Building2 className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-display text-blue-700">
+                {emergencyFundRunwayMonths}
+              </span>
+              <span className="text-sm font-semibold text-slate-600">Months</span>
+              <span className="text-[11px] text-slate-400 font-medium ml-auto">Target: 3-6 Mos</span>
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black font-display text-indigo-700">
-              {emergencyFundRunwayMonths} <span className="text-sm font-semibold">Months</span>
-            </span>
-            <span className="text-[11px] text-slate-400">Target: 3-6 Mos</span>
-          </div>
-          {/* Progress Bar */}
-          <div className="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
-            <div
-              className="bg-indigo-500 h-full rounded-full transition-all duration-700"
-              style={{ width: `${Math.min(100, (emergencyFundRunwayMonths / 6) * 100)}%` }}
-            />
-          </div>
-          <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1.5">
-            <span>Income: {isVaultUnlocked ? formatCurrency(monthlyIncome, currency) : "••••"}</span>
-            <span className="font-semibold text-indigo-600">3 Cards • 4 Accounts</span>
+
+          <div className="mt-3">
+            {/* Progress Bar */}
+            <div className="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full transition-all duration-700"
+                style={{ width: `${Math.min(100, (emergencyFundRunwayMonths / 6) * 100)}%` }}
+              />
+            </div>
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
+              <span>Income: {isVaultUnlocked ? formatCurrency(monthlyIncome, currency) : "••••"}</span>
+              <span className="text-indigo-600 font-bold">
+                {cardCount} Cards • {accountCount} Accounts
+              </span>
+            </div>
           </div>
         </div>
       </div>

@@ -251,19 +251,25 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   };
 
   return (
-    <div id="receipt-scanner-section" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 mb-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+    <div
+      id="receipt-scanner-section"
+      className="bg-white/90 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-6 sm:p-7 mb-6"
+    >
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100/90">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold font-display text-slate-900 tracking-tight">
-              📸 Receipt OCR Scanner & Expense Auto-Calculation
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+              <Camera className="w-4 h-4" />
+            </div>
+            <h2 className="text-xl font-extrabold font-display text-slate-900 tracking-tight">
+              Receipt OCR & Auto-Calculation
             </h2>
-            <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 rounded-full">
+            <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 rounded-full border border-purple-200/60">
               Gemini Vision AI
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Snap a receipt photo or upload an invoice. Gemini OCR extracts line items, totals, and auto-updates your daily and monthly budget.
+          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            Snap a receipt photo or upload an invoice. Gemini OCR extracts line items, totals, and auto-syncs to your budget.
           </p>
         </div>
 
@@ -274,7 +280,7 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
             <button
               key={sample.id}
               onClick={() => handleSelectSample(sample)}
-              className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 transition-all active:scale-95 flex items-center gap-1.5 border border-slate-200/70"
             >
               <Receipt className="w-3.5 h-3.5 text-emerald-600" />
               <span>{sample.category} ({sample.amount})</span>

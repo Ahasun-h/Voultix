@@ -585,7 +585,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans flex flex-col antialiased">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans flex flex-col antialiased selection:bg-emerald-500 selection:text-white relative">
+      {/* Soft Ambient Background Glows */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-100/30 rounded-full blur-3xl" />
+        <div className="absolute top-1/3 left-1/4 w-80 h-80 bg-indigo-100/25 rounded-full blur-3xl" />
+      </div>
+
       {/* Top Real-time Budget Alerts Banner */}
       <RealTimeAlertsBanner
         alerts={alerts}
@@ -627,7 +633,7 @@ export default function App() {
 
       {/* Vault Locked Notice if locked */}
       {!isVaultUnlocked && (
-        <div className="bg-slate-900 text-white py-2.5 px-4 text-xs flex items-center justify-between shadow-inner">
+        <div className="bg-slate-950/90 text-white backdrop-blur-md py-2.5 px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
           <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
             <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
@@ -635,7 +641,7 @@ export default function App() {
             </span>
             <button
               onClick={() => setShowAuthModal(true)}
-              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-semibold"
+              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-bold"
             >
               Verify Face or Touch ID to Unmask
             </button>
