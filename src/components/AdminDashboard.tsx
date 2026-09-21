@@ -291,7 +291,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
   };
 
   const handleDeleteUser = async (id: string) => {
-    if (!confirm("Are you sure you want to remove this user from FinVault?")) return;
+    if (!confirm("Are you sure you want to remove this user from Voultix?")) return;
     try {
       const res = await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
       if (res.ok) {
@@ -339,7 +339,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
               <Shield className="w-8 h-8 text-white" />
             </div>
             <h1 className="text-2xl font-black text-white tracking-tight font-display">
-              FinVault Admin Portal
+              Voultix Admin Portal
             </h1>
             <p className="text-xs text-slate-400 mt-1">
               Enterprise Governance • API Key Routing • User Management
@@ -434,7 +434,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
               className="inline-flex items-center gap-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Return to FinVault User App</span>
+              <span>Return to Voultix User App</span>
             </button>
           </div>
         </div>
@@ -457,7 +457,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-base text-white tracking-tight font-display">
-                  FinVault Admin Console
+                  Voultix Admin Console
                 </span>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full">
                   URL: /admin
@@ -575,7 +575,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
                     AI Financial Guide: Multi-Provider API Configuration
                   </h2>
                   <p className="text-xs text-slate-300 max-w-2xl mt-1 leading-relaxed">
-                    The FinVault AI Financial Guide uses <strong>Google Gemini</strong>,{" "}
+                    The Voultix AI Financial Guide uses <strong>Google Gemini</strong>,{" "}
                     <strong>OpenAI GPT</strong>, and <strong>Z AI (GLM)</strong>. Configure your API keys below, test latency in real-time, and set your default routing strategy.
                   </p>
                 </div>
@@ -1010,7 +1010,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
                   User Management & Role Permissions
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Manage registered FinVault accounts, biometric credentials, salary thresholds, and active status.
+                  Manage registered Voultix accounts, biometric credentials, salary thresholds, and active status.
                 </p>
               </div>
 
@@ -1186,7 +1186,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
                 <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative">
                   <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
                     <h3 className="text-lg font-bold text-white">
-                      {editingUser ? "Edit FinVault User" : "Create New Managed User"}
+                      {editingUser ? "Edit Voultix User" : "Create New Managed User"}
                     </h3>
                     <button
                       onClick={() => setShowAddUserModal(false)}

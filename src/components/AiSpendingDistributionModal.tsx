@@ -215,7 +215,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
             Update Spending Amount & Let AI Decide the Rest
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-            Choose any budget category to increase or decrease. FinVault AI will instantly calculate balanced allocations for all other categories to keep you financially secure.
+            Choose any budget category to increase or decrease. Voultix AI will instantly calculate balanced allocations for all other categories to keep you financially secure.
           </p>
         </div>
 
@@ -410,7 +410,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
               <span className="font-bold">
-                Monthly Spending Distribution successfully updated and synced across FinVault!
+                Monthly Spending Distribution successfully updated and synced across Voultix!
               </span>
             </div>
           )}

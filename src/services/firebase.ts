@@ -439,7 +439,7 @@ export function subscribeChatHistory(
 
   // First try to load cached local messages immediately for instant responsive UI
   try {
-    const cached = localStorage.getItem(`finvault_chat_${userId}`);
+    const cached = localStorage.getItem(`voultix_chat_${userId}`) || localStorage.getItem(`finvault_chat_${userId}`);
     if (cached) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -462,7 +462,7 @@ export function subscribeChatHistory(
       list.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
       if (list.length > 0) {
         try {
-          localStorage.setItem(`finvault_chat_${userId}`, JSON.stringify(list));
+          localStorage.setItem(`voultix_chat_${userId}`, JSON.stringify(list));
         } catch (e) {}
       }
       onUpdate(list);
@@ -470,7 +470,7 @@ export function subscribeChatHistory(
     (err) => {
       console.warn("Firestore chat history offline or pending auth, using local chat store:", err?.message || err);
       try {
-        const cached = localStorage.getItem(`finvault_chat_${userId}`);
+        const cached = localStorage.getItem(`voultix_chat_${userId}`) || localStorage.getItem(`finvault_chat_${userId}`);
         if (cached) {
           onUpdate(JSON.parse(cached));
         }
@@ -485,8 +485,8 @@ export async function saveChatMessageToFirestore(
 ) {
   // Always update local cache for high reliability
   try {
-    const key = `finvault_chat_${userId}`;
-    const raw = localStorage.getItem(key);
+    const key = `voultix_chat_${userId}`;
+    const raw = localStorage.getItem(key) || localStorage.getItem(`finvault_chat_${userId}`);
     const existing: StoredChatMessage[] = raw ? JSON.parse(raw) : [];
     const updated = [...existing.filter((m) => m.id !== message.id), message];
     localStorage.setItem(key, JSON.stringify(updated));

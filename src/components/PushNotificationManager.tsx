@@ -100,7 +100,7 @@ export const PushNotificationManager: React.FC<PushNotificationManagerProps> = (
         setStatusFeedback("Permission granted! You will now receive push notifications on this device.");
         // Send a celebratory welcome push
         await triggerPushNotification({
-          title: "FinVault AI Push Enabled! 🎉",
+          title: "Voultix AI Push Enabled! 🎉",
           body: `Real-time alerts are now active for your ${deviceInfo.type === "mobile" ? "Mobile device" : "PC / Desktop"}.`,
           category: "budget",
         });
@@ -119,7 +119,7 @@ export const PushNotificationManager: React.FC<PushNotificationManagerProps> = (
     setStatusFeedback(null);
 
     const preset = PUSH_NOTIFICATION_PRESETS[selectedPresetIndex];
-    const title = useCustomMessage ? customTitle || "FinVault Alert" : preset.title;
+    const title = useCustomMessage ? customTitle || "Voultix Alert" : preset.title;
     const body = useCustomMessage ? customBody || "New update in your account." : preset.body;
     const category = preset.category;
 

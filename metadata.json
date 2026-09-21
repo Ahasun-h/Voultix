@@ -1,6 +1,6 @@
 {
-  "name": "FinVault AI - Smart Finance Assistant & Expense Tracker",
-  "description": "AI-powered personal finance assistant with user login, registration, Google & Apple Sign-In, cross-platform PC and mobile push notifications, real-time budget alerts, receipt OCR scanner, daily and monthly expense tracking, and portfolio management.",
+  "name": "Voultix - Zero-Trust AI Wealth & Finance Vault",
+  "description": "Autonomous smart personal finance copilot featuring zero-trust biometric vaults, multimodal Gemini receipt OCR, 50/30/20 budget allocation, and real-time PC & mobile push alerts.",
   "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

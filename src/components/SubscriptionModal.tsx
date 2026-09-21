@@ -52,7 +52,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
               <Crown className="w-5 h-5 text-amber-400" />
             </span>
             <span className="text-xs font-black uppercase tracking-wider text-amber-400">
-              FinVault Membership Plans
+              Voultix Membership Plans
             </span>
           </div>
 
@@ -143,7 +143,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             <div>
               <div className="flex items-center gap-1.5 mb-2">
                 <Crown className="w-4 h-4 text-amber-500" />
-                <h3 className="font-bold text-base text-slate-900">FinVault Pro</h3>
+                <h3 className="font-bold text-base text-slate-900">Voultix Pro</h3>
                 {isPro && (
                   <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-200 text-amber-900 rounded-full">
                     Active VIP

@@ -85,7 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`flex items-center gap-3 ${
               onNavigateToLanding ? "cursor-pointer hover:opacity-90 transition-opacity" : ""
             }`}
-            title={onNavigateToLanding ? "Back to FinVault Landing Page" : undefined}
+            title={onNavigateToLanding ? "Back to Voultix Landing Page" : undefined}
           >
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
               <Sparkles className="w-5 h-5 text-white" />
@@ -93,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-lg text-slate-900 tracking-tight font-display">
-                  FinVault <span className="text-emerald-600">AI</span>
+                  Voultix <span className="text-emerald-600">AI</span>
                 </span>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full">
                   OCR Assistant

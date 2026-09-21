@@ -212,7 +212,7 @@ export default function App() {
     }
     // Instant Push Alert Notification on PC and Mobile
     triggerPushNotification({
-      title: "FinVault Sign-In Verified 🔐",
+      title: "Voultix Sign-In Verified 🔐",
       body: `Welcome back, ${profileUpdates?.name || authUser?.displayName || "User"}! Financial vault sync is active.`,
       category: "ai",
     });
@@ -894,7 +894,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span className="font-semibold text-slate-700">FinVault AI Assistant</span>
+            <span className="font-semibold text-slate-700">Voultix AI Assistant</span>
             <span>•</span>
             <span>Client-side Vault Encryption & Biometric Guard</span>
           </div>

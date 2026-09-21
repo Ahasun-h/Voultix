@@ -82,7 +82,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-base font-black tracking-tight text-white">
-                  FinVault <span className="text-emerald-400 font-normal">AI</span>
+                  Voultix <span className="text-emerald-400 font-normal">AI</span>
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                   v2.4
@@ -183,7 +183,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {/* Subtitle */}
           <p className="mt-6 text-base sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-            FinVault pairs bank-grade client-side biometric locking with Google Gemini multimodal OCR,
+            Voultix pairs bank-grade client-side biometric locking with Google Gemini multimodal OCR,
             real-time push notifications across PC and Mobile, and automated 50/30/20 wealth allocation.
           </p>
 
@@ -195,7 +195,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onLaunchApp}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-950/50 transition-all cursor-pointer"
             >
-              <span>Launch FinVault Dashboard</span>
+              <span>Launch Voultix Dashboard</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -272,7 +272,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div className="w-3 h-3 rounded-full bg-amber-500" />
                   <div className="w-3 h-3 rounded-full bg-emerald-500" />
                   <span className="text-xs font-mono text-slate-400 ml-2">
-                    finvault-ai-applet.secure-terminal
+                    voultix-ai-applet.secure-terminal
                   </span>
                 </div>
                 <button
@@ -654,7 +654,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={onLaunchApp}
                   className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
                 >
-                  <span>Apply Targets in FinVault App</span>
+                  <span>Apply Targets in Voultix App</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -677,7 +677,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                 Most finance apps harvest and sell your transaction data to advertisers.
-                FinVault is built on privacy-first foundations: your biometric face scan is calculated
+                Voultix is built on privacy-first foundations: your biometric face scan is calculated
                 directly in your browser's WebAssembly sandbox. Raw biometric data is never stored on servers.
               </p>
 
@@ -827,7 +827,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div>
                 <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Crown className="w-4 h-4" />
-                  <span>FinVault Pro AI</span>
+                  <span>Voultix Pro AI</span>
                 </div>
                 <div className="flex items-baseline gap-2 mb-4">
                   <span className="text-4xl font-black text-white font-mono">₹299</span>
@@ -888,16 +888,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="space-y-3">
             {[
               {
-                q: "How does the Root Landing Page connect to the main FinVault App?",
-                a: "This landing page serves as your public marketing showcase. Clicking 'Launch App' or any feature card instantly transitions you into the full-featured FinVault web app dashboard at /app, preserving all your active sessions, state, and cloud databases.",
+                q: "How does the Root Landing Page connect to the main Voultix App?",
+                a: "This landing page serves as your public marketing showcase. Clicking 'Launch App' or any feature card instantly transitions you into the full-featured Voultix web app dashboard at /app, preserving all your active sessions, state, and cloud databases.",
               },
               {
                 q: "Is my biometric face scan sent to remote cloud servers?",
-                a: "Never. FinVault executes face detection and vector generation directly inside your local browser client using WebAssembly. The face embeddings remain in your local device memory and are never uploaded to any remote server.",
+                a: "Never. Voultix executes face detection and vector generation directly inside your local browser client using WebAssembly. The face embeddings remain in your local device memory and are never uploaded to any remote server.",
               },
               {
                 q: "How do PC and Mobile push notifications work?",
-                a: "FinVault integrates the official W3C Web Push API and a dedicated Service Worker (/sw.js). When permission is granted, your operating system (Windows, macOS, Linux, Android, or iOS PWA) renders native banners for 85% budget limits, payday arrivals, and bill due dates.",
+                a: "Voultix integrates the official W3C Web Push API and a dedicated Service Worker (/sw.js). When permission is granted, your operating system (Windows, macOS, Linux, Android, or iOS PWA) renders native banners for 85% budget limits, payday arrivals, and bill due dates.",
               },
               {
                 q: "Can I sign in using Google or Apple accounts?",
@@ -905,7 +905,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               },
               {
                 q: "Can I change my default currency?",
-                a: "Absolutely. FinVault natively supports Indian Rupee (INR ₹), US Dollar ($), Euro (€), British Pound (£), UAE Dirham (د.إ), Singapore Dollar (S$), and more, with dynamic symbol formatting across all charts and trackers.",
+                a: "Absolutely. Voultix natively supports Indian Rupee (INR ₹), US Dollar ($), Euro (€), British Pound (£), UAE Dirham (د.إ), Singapore Dollar (S$), and more, with dynamic symbol formatting across all charts and trackers.",
               },
             ].map((faq, index) => {
               const isOpen = activeFaq === index;
@@ -956,7 +956,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={onLaunchApp}
                   className="w-full sm:w-auto px-8 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer"
                 >
-                  Launch FinVault App Now
+                  Launch Voultix App Now
                 </button>
                 <button
                   type="button"
@@ -981,7 +981,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="w-7 h-7 rounded-lg bg-emerald-600 flex items-center justify-center">
                 <ShieldCheck className="w-4 h-4 text-white" />
               </div>
-              <span className="font-bold text-white text-sm">FinVault AI</span>
+              <span className="font-bold text-white text-sm">Voultix AI</span>
             </div>
             <p className="text-[11px] text-slate-500 leading-relaxed">
               Intelligent, private, and automated financial management platform for modern wealth builders.
@@ -1052,7 +1052,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-600">
           <div>
-            © {new Date().getFullYear()} FinVault AI. All rights reserved. Built with Gemini Multimodal AI.
+            © {new Date().getFullYear()} Voultix AI. All rights reserved. Built with Gemini Multimodal AI.
           </div>
           <div className="flex items-center gap-4">
             <button type="button" onClick={onOpenAdmin} className="hover:text-slate-400">

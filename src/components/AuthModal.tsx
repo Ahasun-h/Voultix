@@ -111,7 +111,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           name.trim(),
           currency
         );
-        setSuccessMessage("Account created successfully! Welcome to FinVault.");
+        setSuccessMessage("Account created successfully! Welcome to Voultix.");
         setTimeout(() => {
           onAuthSuccess(user, {
             id: user.uid,
@@ -226,7 +226,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold">
-                {mode === "login" ? "Sign In to FinVault" : "Create New Account"}
+                {mode === "login" ? "Sign In to Voultix" : "Create New Account"}
               </h2>
               <p className="text-xs text-slate-400">
                 Secure AI finance tracking & persistent cloud sync

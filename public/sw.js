@@ -1,5 +1,5 @@
-// FinVault AI Service Worker for PC and Mobile Web Push Notifications
-const SW_VERSION = 'finvault-sw-v1.0.0';
+// Voultix AI Service Worker for PC and Mobile Web Push Notifications
+const SW_VERSION = 'voultix-sw-v1.0.0';
 
 self.addEventListener('install', (event) => {
   // Activate worker immediately
@@ -13,11 +13,11 @@ self.addEventListener('activate', (event) => {
 // Handle real Web Push notifications
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'FinVault AI Alert',
+    title: 'Voultix AI Alert',
     body: 'You have a new financial update.',
     icon: '/assets/icon.png',
     badge: '/assets/icon.png',
-    tag: 'finvault-general',
+    tag: 'voultix-general',
     url: '/',
   };
 
@@ -41,10 +41,10 @@ self.addEventListener('push', (event) => {
       category: data.category || 'general',
     },
     actions: [
-      { action: 'open', title: 'Open FinVault' },
+      { action: 'open', title: 'Open Voultix' },
       { action: 'dismiss', title: 'Dismiss' },
     ],
-    tag: data.tag || `finvault-${Date.now()}`,
+    tag: data.tag || `voultix-${Date.now()}`,
     renotify: true,
   };
 
@@ -81,16 +81,16 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SHOW_PUSH_NOTIFICATION') {
     const { title, body, icon, tag, data, actions } = event.data.payload || {};
-    self.registration.showNotification(title || 'FinVault AI Notification', {
+    self.registration.showNotification(title || 'Voultix AI Notification', {
       body: body || 'New update available',
       icon: icon || '/assets/icon.png',
       badge: icon || '/assets/icon.png',
       vibrate: [200, 100, 200],
-      tag: tag || `finvault-${Date.now()}`,
+      tag: tag || `voultix-${Date.now()}`,
       renotify: true,
       data: data || { url: '/' },
       actions: actions || [
-        { action: 'open', title: 'Open FinVault' },
+        { action: 'open', title: 'Open Voultix' },
         { action: 'dismiss', title: 'Dismiss' }
       ]
     });

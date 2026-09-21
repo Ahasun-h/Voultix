@@ -83,11 +83,11 @@ export async function requestPushPermission(): Promise<NotificationPermission> {
 }
 
 // Storage key for notification history
-const NOTIFICATIONS_STORAGE_KEY = "finvault_push_history";
+const NOTIFICATIONS_STORAGE_KEY = "voultix_push_history";
 
 export function getStoredNotifications(): PushNotificationItem[] {
   try {
-    const stored = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    const stored = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY) || localStorage.getItem("finvault_push_history");
     return stored ? JSON.parse(stored) : [];
   } catch (e) {
     return [];
@@ -110,7 +110,7 @@ export async function triggerPushNotification(params: {
   url?: string;
   tag?: string;
 }): Promise<{ success: boolean; deliveredVia: "service-worker" | "web-notification" | "simulated"; message?: string }> {
-  const { title, body, category = "budget", url = "/", tag = `finvault-${Date.now()}` } = params;
+  const { title, body, category = "budget", url = "/", tag = `voultix-${Date.now()}` } = params;
 
   // Record into history
   const newItem: PushNotificationItem = {
