@@ -27,6 +27,8 @@ import {
   CloudCheck,
   Globe,
   Settings,
+  HandCoins,
+  Compass,
 } from "lucide-react";
 import { UserProfile, BudgetAlert } from "../types";
 import { formatCurrency } from "../utils/finance";
@@ -116,49 +118,55 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Center: Quick Net Worth & Asset Summary */}
-          <div className="hidden lg:flex items-center gap-3 bg-slate-50/90 border border-slate-200/80 px-4 py-1.5 rounded-2xl text-xs">
-            <div className="flex items-center gap-2 pr-3 border-r border-slate-200">
-              <span className="text-slate-400 font-medium">Net Liquidity:</span>
-              <span className="font-bold text-slate-900 text-sm font-display tracking-tight">
+          {/* Center: Quick Net Worth & Asset Summary Executive Card Badge */}
+          <div className="hidden lg:flex items-center gap-2.5 bg-slate-900 text-white border border-slate-800/90 px-3.5 py-1.5 rounded-2xl shadow-xs text-xs">
+            <div className="flex items-center gap-2 pr-2.5 border-r border-slate-800">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+                Net Liquidity
+              </span>
+              <span className="font-extrabold text-emerald-400 text-sm font-display tracking-tight whitespace-nowrap">
                 {isVaultUnlocked ? formatCurrency(totalLiquidNetWorth, currency) : "••••••••"}
               </span>
             </div>
 
-            <button
-              onClick={() => setActiveTab("accounts")}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 font-medium transition-colors"
-              title="View Linked Cards"
-            >
-              <CreditCard className="w-3.5 h-3.5 text-indigo-500" />
-              <span>
-                <strong className="text-slate-900">{cardCount}</strong> Cards
-              </span>
-            </button>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <button
+                type="button"
+                id="navbar-cards-pill-btn"
+                onClick={() => setActiveTab("accounts")}
+                className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/60 transition-all text-[11px] font-semibold cursor-pointer active:scale-95"
+                title="View Linked Payment Cards"
+              >
+                <CreditCard className="w-3 h-3 text-indigo-400 shrink-0" />
+                <span>
+                  <strong className="text-white font-bold">{cardCount}</strong> Cards
+                </span>
+              </button>
 
-            <span className="text-slate-300">•</span>
-
-            <button
-              onClick={() => setActiveTab("accounts")}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 font-medium transition-colors"
-              title="View Linked Bank Accounts"
-            >
-              <Building2 className="w-3.5 h-3.5 text-teal-600" />
-              <span>
-                <strong className="text-slate-900">{accountCount}</strong> Accounts
-              </span>
-            </button>
+              <button
+                type="button"
+                id="navbar-accounts-pill-btn"
+                onClick={() => setActiveTab("accounts")}
+                className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/60 transition-all text-[11px] font-semibold cursor-pointer active:scale-95"
+                title="View Linked Bank Accounts"
+              >
+                <Building2 className="w-3 h-3 text-teal-400 shrink-0" />
+                <span>
+                  <strong className="text-white font-bold">{accountCount}</strong> Accounts
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* Right Action Tools Cluster */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Currency Selector Pill */}
             {onOpenCurrencyModal && (
               <button
                 type="button"
                 id="currency-pill-btn"
                 onClick={onOpenCurrencyModal}
-                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 transition-all active:scale-95 cursor-pointer"
+                className="flex items-center gap-1 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2 py-1.5 sm:px-2.5 transition-all active:scale-95 cursor-pointer shrink-0"
                 title="Change Active Currency"
               >
                 <span className="text-emerald-700 font-extrabold font-display">{currency}</span>
@@ -166,17 +174,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            {/* AI Financial Guide Trigger */}
+            {/* AI Financial Guide Trigger (Desktop & Tablet) */}
             {onOpenAiAdvisor && (
               <button
                 type="button"
                 id="ai-guide-navbar-btn"
                 onClick={onOpenAiAdvisor}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs cursor-pointer"
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs cursor-pointer shrink-0"
                 title="Open AI Expense & Investment Advisor"
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
-                <span className="hidden sm:inline">AI Guide</span>
+                <span>AI Guide</span>
               </button>
             )}
 
@@ -209,15 +217,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* Real-time Budget Alerts Bell */}
+            {/* Real-time Push Notification Alerts Bell */}
             <button
               type="button"
               id="realtime-alerts-bell-btn"
-              onClick={onOpenAlerts}
+              onClick={() => {
+                if (onOpenPushNotifications) {
+                  onOpenPushNotifications();
+                } else {
+                  onOpenAlerts();
+                }
+              }}
               className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-              title={`${unreadAlertsCount} Unread Budget Alerts`}
+              title={`${unreadAlertsCount > 0 ? `${unreadAlertsCount} Unread Alerts • ` : ""}Push Notification Center (PC & Mobile)`}
             >
-              <Bell className="w-4 h-4" />
+              <BellRing className="w-4 h-4 text-slate-700" />
               {unreadAlertsCount > 0 && (
                 <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white animate-pulse" />
               )}
@@ -415,16 +429,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Modern Segmented Navigation Tabs */}
-        <nav className="flex space-x-1.5 border-t border-slate-100/90 py-2 overflow-x-auto no-scrollbar">
+        {/* Modern Segmented Navigation Tabs (Tablet & Desktop) */}
+        <nav className="hidden md:flex space-x-1.5 border-t border-slate-100/90 py-2 overflow-x-auto no-scrollbar">
           {[
             { id: "overview", label: "Dashboard & Health", icon: LayoutDashboard },
-            { id: "ocr_scanner", label: "Receipt OCR", icon: Camera },
-            { id: "budget_planner", label: "Monthly Budget", icon: Wallet },
+            { id: "income", label: "Incomes & Inflow", icon: TrendingUp },
             { id: "daily_expenses", label: "Daily Expenses", icon: Receipt },
-            { id: "analytics", label: "Visual Analytics", icon: PieChart },
+            { id: "budget_planner", label: "Monthly Budget", icon: Wallet },
+            { id: "loans", label: "Loans & Lent", icon: HandCoins },
+            { id: "ai_guide", label: "AI Spending Guide", icon: Compass },
             { id: "accounts", label: "Cards & Accounts", icon: Landmark },
-            { id: "investment", label: "AI Investment Advisor", icon: TrendingUp },
+            { id: "analytics", label: "Visual Analytics", icon: PieChart },
+            { id: "ocr_scanner", label: "Receipt OCR", icon: Camera },
+            { id: "investment", label: "AI Investment Advisor", icon: Sparkles },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

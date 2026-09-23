@@ -36,13 +36,13 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden relative animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden relative max-h-[90dvh] flex flex-col my-auto animate-in fade-in zoom-in-95 duration-200">
         {/* Header Ribbon */}
-        <div className="bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 relative">
+        <div className="bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
-            className="absolute top-5 right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+            className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -56,7 +56,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             </span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black font-display text-white">
+          <h2 className="text-lg sm:text-2xl font-black font-display text-white pr-6">
             Choose Your Financial Intelligence Tier
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-lg">
@@ -65,7 +65,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         </div>
 
         {/* Comparison Cards */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto flex-1">
           {/* Free Tier Card */}
           <div
             className={`rounded-2xl p-5 border transition-all flex flex-col justify-between ${

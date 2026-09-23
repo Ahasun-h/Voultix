@@ -8,6 +8,9 @@ import {
   INITIAL_ALERTS,
   DEFAULT_FINANCIAL_HEALTH,
   DEFAULT_CATEGORIES,
+  INITIAL_INCOMES,
+  INITIAL_LOANS,
+  INITIAL_MONEY_LENT,
 } from "./data/initialData";
 import {
   UserProfile,
@@ -18,8 +21,17 @@ import {
   BudgetAlert,
   BudgetCategory,
   FinancialHealthMetrics,
+  MonthEndSweepRecord,
+  TransactionType,
+  IncomeRecord,
+  BankLoan,
+  MoneyLentRecord,
 } from "./types";
-import { calculateFinancialHealth, formatCurrency } from "./utils/finance";
+import {
+  calculateFinancialHealth,
+  formatCurrency,
+  generateDynamicBudgetFromSalary,
+} from "./utils/finance";
 import { Navbar } from "./components/Navbar";
 import { BiometricAuthModal } from "./components/BiometricAuthModal";
 import { RealTimeAlertsBanner } from "./components/RealTimeAlertsBanner";
@@ -28,10 +40,14 @@ import { SalaryAllocationRule } from "./components/SalaryAllocationRule";
 import { ExecutiveOverviewHub } from "./components/ExecutiveOverviewHub";
 import { ReceiptScannerOCR } from "./components/ReceiptScannerOCR";
 import { BudgetPlanner } from "./components/BudgetPlanner";
+import { MonthEndSweepModal } from "./components/MonthEndSweepModal";
 import { DailyExpensesLog } from "./components/DailyExpensesLog";
 import { VisualAnalytics } from "./components/VisualAnalytics";
 import { CardsAndAccounts } from "./components/CardsAndAccounts";
 import { InvestmentAdvisor } from "./components/InvestmentAdvisor";
+import { IncomeTracker } from "./components/IncomeTracker";
+import { LoansAndDebtHub } from "./components/LoansAndDebtHub";
+import { AiIncomeExpenseGuide } from "./components/AiIncomeExpenseGuide";
 import { CurrencySetupModal } from "./components/CurrencySetupModal";
 import { AiExpenseAdvisorDrawer } from "./components/AiExpenseAdvisorDrawer";
 import { AdminDashboard } from "./components/AdminDashboard";
@@ -45,6 +61,8 @@ import { LandingPage } from "./components/LandingPage";
 import {
   registerPushServiceWorker,
   triggerPushNotification,
+  getNotificationPermission,
+  requestPushPermission,
 } from "./services/notifications";
 import {
   ensureAuthenticated,
@@ -64,6 +82,15 @@ import {
   subscribeAccounts,
   saveAccountToFirestore,
   deleteAccountFromFirestore,
+  subscribeIncomes,
+  saveIncomeToFirestore,
+  deleteIncomeFromFirestore,
+  subscribeLoans,
+  saveLoanToFirestore,
+  deleteLoanFromFirestore,
+  subscribeMoneyLent,
+  saveMoneyLentToFirestore,
+  deleteMoneyLentFromFirestore,
   subscribeAuthUser,
   logoutUser,
 } from "./services/firebase";
@@ -80,6 +107,17 @@ import {
   Unlock,
   Coins,
   MessageSquare,
+  LayoutDashboard,
+  Wallet,
+  Receipt,
+  PieChart,
+  Landmark,
+  TrendingUp,
+  MoreHorizontal,
+  X,
+  BellRing,
+  HandCoins,
+  Compass,
 } from "lucide-react";
 
 export default function App() {
@@ -168,8 +206,83 @@ export default function App() {
   const [cards, setCards] = useState<PaymentCard[]>(INITIAL_CARDS);
   const [accounts, setAccounts] = useState<BankAccount[]>(INITIAL_ACCOUNTS);
   const [alerts, setAlerts] = useState<BudgetAlert[]>(INITIAL_ALERTS);
+
+  // Multi-source Life Incomes State
+  const [incomes, setIncomes] = useState<IncomeRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_incomes");
+      return cached ? JSON.parse(cached) : INITIAL_INCOMES;
+    } catch {
+      return INITIAL_INCOMES;
+    }
+  });
+
+  // Bank Loans & Liabilities State
+  const [bankLoans, setBankLoans] = useState<BankLoan[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_bank_loans");
+      return cached ? JSON.parse(cached) : INITIAL_LOANS;
+    } catch {
+      return INITIAL_LOANS;
+    }
+  });
+
+  // Money Lent to Others ("I Give Others" / Receivables) State
+  const [moneyLent, setMoneyLent] = useState<MoneyLentRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_money_lent");
+      return cached ? JSON.parse(cached) : INITIAL_MONEY_LENT;
+    } catch {
+      return INITIAL_MONEY_LENT;
+    }
+  });
+
   const [showAlertsDrawer, setShowAlertsDrawer] = useState<boolean>(false);
   const [showSubscriptionModal, setShowSubscriptionModal] = useState<boolean>(false);
+  const [showMobileMoreSheet, setShowMobileMoreSheet] = useState<boolean>(false);
+  const [showMonthEndSweepModal, setShowMonthEndSweepModal] = useState<boolean>(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [showPushPromptBanner, setShowPushPromptBanner] = useState<boolean>(true);
+
+  // Initialize push notification permission status
+  useEffect(() => {
+    setPushPermission(getNotificationPermission());
+  }, []);
+
+  const handleEnablePushFromPrompt = async () => {
+    try {
+      const perm = await requestPushPermission();
+      setPushPermission(perm);
+      if (perm === "granted") {
+        setShowPushPromptBanner(false);
+        await triggerPushNotification({
+          title: "Voultix Push Notifications Active! 🔔",
+          body: "Real-time alerts for budget limits, salary credits, and loan reminders are now enabled on your device.",
+          category: "budget",
+        });
+      }
+    } catch (e) {
+      console.warn("Could not request push permission:", e);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_incomes", JSON.stringify(incomes));
+    } catch {}
+  }, [incomes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_bank_loans", JSON.stringify(bankLoans));
+    } catch {}
+  }, [bankLoans]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_money_lent", JSON.stringify(moneyLent));
+    } catch {}
+  }, [moneyLent]);
 
   // Handler: Update Subscription Tier (Free vs Pro)
   const handleUpdateSubscription = async (tier: "free" | "pro") => {
@@ -327,6 +440,36 @@ export default function App() {
           }
         });
         unsubs.push(unsubAccounts);
+
+        // 6. Subscribe to Incomes
+        const unsubIncomes = subscribeIncomes(uid, (remoteIncomes) => {
+          if (remoteIncomes && remoteIncomes.length > 0) {
+            setIncomes(remoteIncomes);
+          } else {
+            INITIAL_INCOMES.forEach((inc) => saveIncomeToFirestore(uid, inc));
+          }
+        });
+        unsubs.push(unsubIncomes);
+
+        // 7. Subscribe to Bank Loans
+        const unsubLoans = subscribeLoans(uid, (remoteLoans) => {
+          if (remoteLoans && remoteLoans.length > 0) {
+            setBankLoans(remoteLoans);
+          } else {
+            INITIAL_LOANS.forEach((l) => saveLoanToFirestore(uid, l));
+          }
+        });
+        unsubs.push(unsubLoans);
+
+        // 8. Subscribe to Money Lent
+        const unsubMoneyLent = subscribeMoneyLent(uid, (remoteLent) => {
+          if (remoteLent && remoteLent.length > 0) {
+            setMoneyLent(remoteLent);
+          } else {
+            INITIAL_MONEY_LENT.forEach((m) => saveMoneyLentToFirestore(uid, m));
+          }
+        });
+        unsubs.push(unsubMoneyLent);
       } catch (err) {
         console.warn("Firebase initialization warning (using local fallback state):", err);
       }
@@ -339,16 +482,24 @@ export default function App() {
     };
   }, []);
 
-  // Consolidated Net Liquidity
+  // Consolidated Net Liquidity & Comprehensive Net Worth
   const totalAccountBalances = useMemo(
     () => accounts.reduce((sum, a) => sum + a.balance, 0),
     [accounts]
   );
   const totalDebtBalance = useMemo(
-    () => cards.filter((c) => c.cardType === "Credit").reduce((sum, c) => sum + c.currentBalance, 0),
+    () => cards.filter((c) => c.cardType === "Credit" || c.type === "credit").reduce((sum, c) => sum + c.currentBalance, 0),
     [cards]
   );
-  const totalLiquidNetWorth = totalAccountBalances - totalDebtBalance;
+  const totalMoneyLentReceivable = useMemo(
+    () => moneyLent.filter(m => m.status !== "Settled").reduce((sum, m) => sum + m.remainingBalance, 0),
+    [moneyLent]
+  );
+  const totalBankLoansDebt = useMemo(
+    () => bankLoans.filter(l => l.status === "Active").reduce((sum, l) => sum + l.outstandingBalance, 0),
+    [bankLoans]
+  );
+  const totalLiquidNetWorth = (totalAccountBalances + totalMoneyLentReceivable) - (totalDebtBalance + totalBankLoansDebt);
 
   // Real-time calculation of Financial Health & Ratios
   const calculatedMetrics: FinancialHealthMetrics = useMemo(() => {
@@ -356,9 +507,11 @@ export default function App() {
       userProfile.monthlySalary,
       budgetItems,
       cards,
-      accounts
+      accounts,
+      bankLoans,
+      moneyLent
     );
-  }, [userProfile.monthlySalary, budgetItems, cards, accounts]);
+  }, [userProfile.monthlySalary, budgetItems, cards, accounts, bankLoans, moneyLent]);
 
   // Handler: Confirm Currency Setup
   const handleConfirmCurrency = async (newCurrency: string) => {
@@ -391,6 +544,98 @@ export default function App() {
     saveExpenseToFirestore(firebaseUserId, newExpense).catch((e) =>
       console.warn("Firebase expense save error:", e)
     );
+
+    // Dynamic Account & Card Balances Adjustments based on Transaction Type
+    const txType = newExpense.transactionType || "expense";
+
+    if (txType === "cash_withdrawal") {
+      // Deduct cash amount from chosen bank account
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+            const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+      triggerPushNotification({
+        title: "ATM Cash Withdrawal Logged 🏧",
+        body: `${formatCurrency(newExpense.amount, currency)} withdrawn. Bank account balance updated.`,
+        category: "budget",
+      });
+    } else if (txType === "credit_card_payment") {
+      // 1. Deduct from source bank account
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+            const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+      // 2. Reduce target credit card dues
+      setCards((prev) =>
+        prev.map((card) => {
+          if (card.id === newExpense.targetCardId || (!newExpense.targetCardId && card.type === "credit")) {
+            const updated = { ...card, currentBalance: Math.max(0, card.currentBalance - newExpense.amount) };
+            saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return card;
+        })
+      );
+      triggerPushNotification({
+        title: "Credit Card Bill Paid 💳",
+        body: `${formatCurrency(newExpense.amount, currency)} settled toward credit card dues.`,
+        category: "budget",
+      });
+    } else if (txType === "loan_payment") {
+      // Deduct EMI from bank account
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+            const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+      triggerPushNotification({
+        title: "Loan / EMI Payment Processed 🏛️",
+        body: `${formatCurrency(newExpense.amount, currency)} paid for ${newExpense.loanName || "loan obligation"}.`,
+        category: "budget",
+      });
+    } else {
+      // Standard Expense
+      if (newExpense.paymentMethod === "Credit Card") {
+        setCards((prev) =>
+          prev.map((card) => {
+            if (card.id === newExpense.cardId || (!newExpense.cardId && card.type === "credit")) {
+              const updated = { ...card, currentBalance: card.currentBalance + newExpense.amount };
+              saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return card;
+          })
+        );
+      } else if (newExpense.paymentMethod === "Debit Card" || newExpense.paymentMethod === "Net Banking") {
+        setAccounts((prev) =>
+          prev.map((acc) => {
+            if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+              const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
+              saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return acc;
+          })
+        );
+      }
+    }
 
     // Update the corresponding category's actual spending in BudgetPlanner
     setBudgetItems((prev) =>
@@ -454,6 +699,125 @@ export default function App() {
         triggerInterstitial("Receipt / Expense Logged");
       }, 1200);
     }
+  };
+
+  // Handler: Dynamic Budget Category-to-Category Transfer
+  const handleTransferCategoryFunds = (
+    sourceCategory: BudgetCategory,
+    destCategory: BudgetCategory,
+    amount: number
+  ) => {
+    setBudgetItems((prev) =>
+      prev.map((item) => {
+        if (item.category === sourceCategory) {
+          const updated = { ...item, estimated: Math.max(0, item.estimated - amount) };
+          saveBudgetItemToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        if (item.category === destCategory) {
+          const updated = { ...item, estimated: item.estimated + amount };
+          saveBudgetItemToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return item;
+      })
+    );
+
+    const transferAlert: BudgetAlert = {
+      id: `alert-transfer-${Date.now()}`,
+      category: destCategory,
+      title: `Budget Transferred: ${sourceCategory} ➔ ${destCategory}`,
+      message: `Successfully rebalanced ${formatCurrency(amount, currency)} from ${sourceCategory} to bolster ${destCategory}.`,
+      type: "info",
+      timestamp: "Just now",
+      read: false,
+    };
+    setAlerts((prev) => [transferAlert, ...prev]);
+
+    triggerPushNotification({
+      title: "Budget Rebalanced 🔄",
+      body: `Shifted ${formatCurrency(amount, currency)} from ${sourceCategory} to ${destCategory}.`,
+      category: "budget",
+    });
+  };
+
+  // Handler: Month-End Sweep of Unused Budget Surplus
+  const handleMonthEndSweep = (sweep: Omit<MonthEndSweepRecord, "id" | "date">) => {
+    if (sweep.destinationType === "savings") {
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === sweep.destinationId || (!sweep.destinationId && prev.length > 0 && acc.id === prev[0].id)) {
+            const updated = { ...acc, balance: acc.balance + sweep.sweepAmount };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+    } else if (sweep.destinationType === "debt_payoff") {
+      setCards((prev) =>
+        prev.map((card) => {
+          if (card.id === sweep.destinationId || (!sweep.destinationId && card.type === "credit")) {
+            const updated = {
+              ...card,
+              currentBalance: Math.max(0, card.currentBalance - sweep.sweepAmount),
+            };
+            saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return card;
+        })
+      );
+    } else if (sweep.destinationType === "rollover") {
+      setBudgetItems((prev) =>
+        prev.map((item) => {
+          if (item.category === sweep.destinationId) {
+            const updated = { ...item, estimated: item.estimated + sweep.sweepAmount };
+            saveBudgetItemToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return item;
+        })
+      );
+    }
+
+    const sweepAlert: BudgetAlert = {
+      id: `alert-sweep-${Date.now()}`,
+      category: "Savings",
+      title: `Month-End Sweep Executed: ${formatCurrency(sweep.sweepAmount, currency)}`,
+      message: `Unused surplus of ${formatCurrency(sweep.sweepAmount, currency)} was successfully swept to ${sweep.destinationName}.`,
+      type: "info",
+      timestamp: "Just now",
+      read: false,
+    };
+    setAlerts((prev) => [sweepAlert, ...prev]);
+
+    triggerPushNotification({
+      title: "Month-End Sweep Complete 💰",
+      body: `Swept ${formatCurrency(sweep.sweepAmount, currency)} into ${sweep.destinationName}.`,
+      category: "budget",
+    });
+  };
+
+  // Handler: Update Salary & Dynamically Rescale Live Budget
+  const handleUpdateSalary = (newSalary: number) => {
+    setUserProfile((prev) => {
+      const updated = { ...prev, monthlySalary: newSalary };
+      saveUserProfileToFirestore(firebaseUserId, updated).catch(console.warn);
+      return updated;
+    });
+
+    const scaledItems = generateDynamicBudgetFromSalary(newSalary, budgetItems);
+    setBudgetItems(scaledItems);
+    for (const item of scaledItems) {
+      saveBudgetItemToFirestore(firebaseUserId, item).catch(console.warn);
+    }
+
+    triggerPushNotification({
+      title: "Income & Budget Updated 📈",
+      body: `Monthly salary updated to ${formatCurrency(newSalary, currency)}. Category limits scaled proportionally.`,
+      category: "budget",
+    });
   };
 
   // Handler: Update Budget Item
@@ -535,6 +899,250 @@ export default function App() {
     );
   };
 
+  // Handler: Incomes
+  const handleAddIncome = (newIncome: Omit<IncomeRecord, "id">, creditAccountId?: string) => {
+    const incomeWithId: IncomeRecord = { ...newIncome, id: `inc-${Date.now()}` };
+    setIncomes((prev) => [incomeWithId, ...prev]);
+    saveIncomeToFirestore(firebaseUserId, incomeWithId).catch((e) =>
+      console.warn("Firebase income add error:", e)
+    );
+
+    // If creditAccountId specified, deposit money into bank account
+    if (creditAccountId) {
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === creditAccountId) {
+            const updated = { ...acc, balance: acc.balance + newIncome.amount };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+    }
+
+    triggerPushNotification({
+      title: "Income Stream Logged 💵",
+      body: `${formatCurrency(newIncome.amount, currency)} added from ${newIncome.sourceName}.`,
+      category: "salary",
+    });
+  };
+
+  const handleDeleteIncome = (id: string) => {
+    setIncomes((prev) => prev.filter((i) => i.id !== id));
+    deleteIncomeFromFirestore(firebaseUserId, id).catch((e) =>
+      console.warn("Firebase income delete error:", e)
+    );
+  };
+
+  // Handler: Bank Loans
+  const handleAddBankLoan = (newLoan: Omit<BankLoan, "id">) => {
+    const loanWithId: BankLoan = { ...newLoan, id: `loan-${Date.now()}` };
+    setBankLoans((prev) => [...prev, loanWithId]);
+    saveLoanToFirestore(firebaseUserId, loanWithId).catch((e) =>
+      console.warn("Firebase loan add error:", e)
+    );
+  };
+
+  const handleDeleteBankLoan = (id: string) => {
+    setBankLoans((prev) => prev.filter((l) => l.id !== id));
+    deleteLoanFromFirestore(firebaseUserId, id).catch((e) =>
+      console.warn("Firebase loan delete error:", e)
+    );
+  };
+
+  const handlePayLoanEmi = (loanId: string, amount: number, sourceAccountId: string) => {
+    // 1. Deduct amount from bank account
+    setAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id === sourceAccountId) {
+          const updated = { ...acc, balance: Math.max(0, acc.balance - amount) };
+          saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return acc;
+      })
+    );
+
+    // 2. Reduce loan outstanding balance
+    let loanTitle = "Bank Loan";
+    setBankLoans((prev) =>
+      prev.map((loan) => {
+        if (loan.id === loanId) {
+          loanTitle = loan.loanName;
+          const newBalance = Math.max(0, loan.outstandingBalance - amount);
+          const updated: BankLoan = {
+            ...loan,
+            outstandingBalance: newBalance,
+            status: newBalance <= 0 ? "Paid Off" : "Active",
+            tenureMonthsRemaining: Math.max(0, loan.tenureMonthsRemaining - 1),
+          };
+          saveLoanToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return loan;
+      })
+    );
+
+    // 3. Log a loan_payment expense
+    const emiExpense: ExpenseRecord = {
+      id: `exp-${Date.now()}`,
+      merchantName: loanTitle,
+      amount,
+      date: new Date().toISOString().split("T")[0],
+      category: "Other",
+      paymentMethod: "Net Banking",
+      transactionType: "loan_payment",
+      accountId: sourceAccountId,
+      loanName: loanTitle,
+      notes: `Monthly EMI settlement for ${loanTitle}`,
+    };
+    setExpenses((prev) => [emiExpense, ...prev]);
+    saveExpenseToFirestore(firebaseUserId, emiExpense).catch(console.warn);
+
+    triggerPushNotification({
+      title: "Loan EMI Settled 🏛️",
+      body: `${formatCurrency(amount, currency)} paid toward ${loanTitle}.`,
+      category: "budget",
+    });
+  };
+
+  // Handler: Money Lent to Others ("I Give Others" / Receivables)
+  const handleAddMoneyLent = (newRecord: Omit<MoneyLentRecord, "id">, sourceAccountId?: string) => {
+    const recordWithId: MoneyLentRecord = { ...newRecord, id: `lent-${Date.now()}` };
+    setMoneyLent((prev) => [recordWithId, ...prev]);
+    saveMoneyLentToFirestore(firebaseUserId, recordWithId).catch((e) =>
+      console.warn("Firebase money lent add error:", e)
+    );
+
+    // If sourceAccountId specified, deduct from bank balance
+    if (sourceAccountId) {
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.id === sourceAccountId) {
+            const updated = { ...acc, balance: Math.max(0, acc.balance - newRecord.amountLent) };
+            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+            return updated;
+          }
+          return acc;
+        })
+      );
+    }
+
+    triggerPushNotification({
+      title: "Personal Loan Lent 🤝",
+      body: `${formatCurrency(newRecord.amountLent, currency)} lent to ${newRecord.borrowerName}.`,
+      category: "budget",
+    });
+  };
+
+  const handleDeleteMoneyLent = (id: string) => {
+    setMoneyLent((prev) => prev.filter((m) => m.id !== id));
+    deleteMoneyLentFromFirestore(firebaseUserId, id).catch((e) =>
+      console.warn("Firebase money lent delete error:", e)
+    );
+  };
+
+  const handleRecordLentRepayment = (
+    recordId: string,
+    repaymentAmount: number,
+    destinationAccountId: string
+  ) => {
+    let borrowerName = "Borrower";
+    setMoneyLent((prev) =>
+      prev.map((record) => {
+        if (record.id === recordId) {
+          borrowerName = record.borrowerName;
+          const newAmountRepaid = record.amountRepaid + repaymentAmount;
+          const newRemaining = Math.max(0, record.remainingBalance - repaymentAmount);
+          const newStatus = newRemaining === 0 ? "Settled" : "Partially Repaid";
+          const repaymentObj = {
+            id: `rep-${Date.now()}`,
+            amount: repaymentAmount,
+            date: new Date().toISOString().split("T")[0],
+            destinationAccountId,
+            notes: `Repayment received from ${record.borrowerName}`,
+          };
+          const updated: MoneyLentRecord = {
+            ...record,
+            amountRepaid: newAmountRepaid,
+            remainingBalance: newRemaining,
+            status: newStatus,
+            repayments: [...(record.repayments || []), repaymentObj],
+          };
+          saveMoneyLentToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return record;
+      })
+    );
+
+    // Deposit funds into user's bank account
+    setAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id === destinationAccountId) {
+          const updated = { ...acc, balance: acc.balance + repaymentAmount };
+          saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return acc;
+      })
+    );
+
+    triggerPushNotification({
+      title: "Loan Repayment Recovered! 💰",
+      body: `Received ${formatCurrency(repaymentAmount, currency)} from ${borrowerName} deposited into bank account.`,
+      category: "salary",
+    });
+  };
+
+  const handlePayCreditCardBill = (cardId: string, amount: number, sourceAccountId: string) => {
+    setAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id === sourceAccountId) {
+          const updated = { ...acc, balance: Math.max(0, acc.balance - amount) };
+          saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return acc;
+      })
+    );
+
+    let cardName = "Credit Card";
+    setCards((prev) =>
+      prev.map((card) => {
+        if (card.id === cardId) {
+          cardName = card.name;
+          const updated = { ...card, currentBalance: Math.max(0, card.currentBalance - amount) };
+          saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return card;
+      })
+    );
+
+    const billExpense: ExpenseRecord = {
+      id: `exp-${Date.now()}`,
+      merchantName: `Credit Card Bill - ${cardName}`,
+      amount,
+      date: new Date().toISOString().split("T")[0],
+      category: "Other",
+      paymentMethod: "Net Banking",
+      transactionType: "credit_card_payment",
+      accountId: sourceAccountId,
+      targetCardId: cardId,
+      notes: `Payment towards ${cardName}`,
+    };
+    setExpenses((prev) => [billExpense, ...prev]);
+    saveExpenseToFirestore(firebaseUserId, billExpense).catch(console.warn);
+
+    triggerPushNotification({
+      title: "Credit Card Bill Paid 💳",
+      body: `${formatCurrency(amount, currency)} paid toward ${cardName}.`,
+      category: "budget",
+    });
+  };
+
   // Handler: Alerts
   const handleDismissAlert = (id: string) => {
     setAlerts((prev) => prev.filter((a) => a.id !== id));
@@ -602,20 +1210,6 @@ export default function App() {
         <div className="absolute top-1/3 left-1/4 w-80 h-80 bg-indigo-100/25 rounded-full blur-3xl" />
       </div>
 
-      {/* Top Real-time Budget Alerts Banner */}
-      <RealTimeAlertsBanner
-        alerts={alerts}
-        isOpen={showAlertsDrawer}
-        onClose={() => setShowAlertsDrawer(false)}
-        onDismissAlert={handleDismissAlert}
-        onMarkAllAsRead={handleMarkAllAlertsRead}
-        onNavigateToBudget={() => {
-          setActiveTab("budget_planner");
-          setShowAlertsDrawer(false);
-        }}
-        currency={currency}
-      />
-
       {/* Main App Navigation & Security Status */}
       <Navbar
         userProfile={userProfile}
@@ -642,6 +1236,63 @@ export default function App() {
         setActiveTab={setActiveTab}
       />
 
+      {/* Real-time Budget Alerts Banner (Positioned beneath Navbar) */}
+      <RealTimeAlertsBanner
+        alerts={alerts}
+        isOpen={showAlertsDrawer}
+        onClose={() => setShowAlertsDrawer(false)}
+        onDismissAlert={handleDismissAlert}
+        onMarkAllAsRead={handleMarkAllAlertsRead}
+        onNavigateToBudget={() => {
+          setActiveTab("budget_planner");
+          setShowAlertsDrawer(false);
+        }}
+        onOpenPushManager={() => {
+          setShowAlertsDrawer(false);
+          setShowPushNotificationModal(true);
+        }}
+        currency={currency}
+      />
+
+      {/* Proactive Web Push Notification Permission Prompt Banner */}
+      {showPushPromptBanner && pushPermission === "default" && (
+        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-4 py-2.5 text-xs border-b border-indigo-500/30 shadow-sm animate-fadeIn">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                <BellRing className="w-3.5 h-3.5 animate-pulse" />
+              </div>
+              <div className="text-xs">
+                <span className="font-bold text-white">Enable Real-Time Web Push Notifications:</span>
+                <span className="text-slate-300 ml-1.5 hidden md:inline">
+                  Get instant lock-screen & desktop OS alerts for budget limits, salary deposits, and loan repayments on this device.
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                id="banner-enable-push-btn"
+                onClick={handleEnablePushFromPrompt}
+                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Enable Push Notifications</span>
+              </button>
+              <button
+                type="button"
+                id="banner-dismiss-push-btn"
+                onClick={() => setShowPushPromptBanner(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Vault Locked Notice if locked */}
       {!isVaultUnlocked && (
         <div className="bg-slate-950/90 text-white backdrop-blur-md py-2.5 px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
@@ -661,7 +1312,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-28 md:pb-8">
         {/* Tab 1: Overview Dashboard & Financial Health */}
         {activeTab === "overview" && (
           <ExecutiveOverviewHub
@@ -671,6 +1322,9 @@ export default function App() {
             expenses={expenses}
             cards={cards}
             accounts={accounts}
+            incomes={incomes}
+            loans={bankLoans}
+            moneyLent={moneyLent}
             currency={currency}
             isVaultUnlocked={isVaultUnlocked}
             onOpenAdvisor={() => setShowAiAdvisorDrawer(true)}
@@ -681,7 +1335,54 @@ export default function App() {
           />
         )}
 
-        {/* Tab 2: Dedicated Receipt OCR Scanner */}
+        {/* Tab 2: Life Incomes & Inflow Intelligence */}
+        {activeTab === "income" && (
+          <IncomeTracker
+            incomes={incomes}
+            accounts={accounts}
+            currency={currency}
+            isVaultUnlocked={isVaultUnlocked}
+            onAddIncome={handleAddIncome}
+            onDeleteIncome={handleDeleteIncome}
+          />
+        )}
+
+        {/* Tab 3: Liabilities, Bank Loans & Money Lent to Others */}
+        {activeTab === "loans" && (
+          <LoansAndDebtHub
+            loans={bankLoans}
+            moneyLent={moneyLent}
+            cards={cards}
+            accounts={accounts}
+            currency={currency}
+            isVaultUnlocked={isVaultUnlocked}
+            onAddBankLoan={handleAddBankLoan}
+            onDeleteBankLoan={handleDeleteBankLoan}
+            onPayLoanEmi={handlePayLoanEmi}
+            onAddMoneyLent={handleAddMoneyLent}
+            onDeleteMoneyLent={handleDeleteMoneyLent}
+            onRecordLentRepayment={handleRecordLentRepayment}
+            onPayCreditCardBill={handlePayCreditCardBill}
+          />
+        )}
+
+        {/* Tab 4: AI Income Allocation & Safe Daily Spending Guide */}
+        {activeTab === "ai_guide" && (
+          <AiIncomeExpenseGuide
+            userProfile={userProfile}
+            metrics={calculatedMetrics}
+            budgetItems={budgetItems}
+            expenses={expenses}
+            loans={bankLoans}
+            moneyLent={moneyLent}
+            cards={cards}
+            currency={currency}
+            isVaultUnlocked={isVaultUnlocked}
+            onOpenAdvisorDrawer={() => setShowAiAdvisorDrawer(true)}
+          />
+        )}
+
+        {/* Tab 5: Dedicated Receipt OCR Scanner */}
         {activeTab === "ocr_scanner" && (
           <div>
             <ReceiptScannerOCR
@@ -699,12 +1400,14 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
+              bankAccounts={accounts}
+              cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
             />
           </div>
         )}
 
-        {/* Tab 3: Monthly Budget Planner & Category Alerts */}
+        {/* Tab 6: Monthly Budget Planner & Category Alerts */}
         {activeTab === "budget_planner" && (
           <div>
             <BudgetPlanner
@@ -715,6 +1418,8 @@ export default function App() {
               onUpdateBudgetItem={handleUpdateBudgetItem}
               onAddBudgetItem={handleAddBudgetItem}
               onDeleteBudgetItem={handleDeleteBudgetItem}
+              onTransferCategoryFunds={handleTransferCategoryFunds}
+              onOpenMonthEndSweep={() => setShowMonthEndSweepModal(true)}
             />
 
             {/* Salary Breakdown Formula */}
@@ -723,11 +1428,12 @@ export default function App() {
               currency={currency}
               budgetItems={budgetItems}
               isVaultUnlocked={isVaultUnlocked}
+              onUpdateSalary={handleUpdateSalary}
             />
           </div>
         )}
 
-        {/* Tab 4: Daily Expenses Log */}
+        {/* Tab 7: Daily Expenses Log */}
         {activeTab === "daily_expenses" && (
           <div>
             <DailyExpensesLog
@@ -738,12 +1444,14 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
+              bankAccounts={accounts}
+              cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
             />
           </div>
         )}
 
-        {/* Tab 5: Visual Analytics */}
+        {/* Tab 8: Visual Analytics */}
         {activeTab === "analytics" && (
           <div>
             <VisualAnalytics
@@ -759,7 +1467,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 6: Cards & Accounts Portfolio */}
+        {/* Tab 9: Cards & Accounts Portfolio */}
         {activeTab === "accounts" && (
           <div>
             <CardsAndAccounts
@@ -775,7 +1483,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 7: AI Investment Advisor */}
+        {/* Tab 10: AI Investment Advisor */}
         {activeTab === "investment" && (
           <div>
             <InvestmentAdvisor
@@ -787,8 +1495,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Action Launcher for AI Expense & Investment Advisor */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
+      {/* Floating Action Launcher for AI Expense & Investment Advisor (Desktop & Tablet) */}
+      <div className="hidden md:flex fixed bottom-6 right-6 z-40 flex-col items-end gap-2">
         <button
           type="button"
           id="floating-ai-guide-btn"
@@ -802,6 +1510,314 @@ export default function App() {
           </span>
         </button>
       </div>
+
+      {/* Native Mobile Bottom App Navigation Bar (Mobile Screens < md) */}
+      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 pb-safe shadow-[0_-4px_25px_rgba(0,0,0,0.08)]">
+        <div className="grid grid-cols-5 h-16 items-center px-1">
+          {/* Tab 1: Overview */}
+          <button
+            type="button"
+            id="mobile-bottom-tab-overview"
+            onClick={() => {
+              setActiveTab("overview");
+              setShowMobileMoreSheet(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 transition-all ${
+              activeTab === "overview" && !showMobileMoreSheet
+                ? "text-emerald-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <LayoutDashboard className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px] tracking-tight">Overview</span>
+          </button>
+
+          {/* Tab 2: Budget */}
+          <button
+            type="button"
+            id="mobile-bottom-tab-budget"
+            onClick={() => {
+              setActiveTab("budget_planner");
+              setShowMobileMoreSheet(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 transition-all ${
+              activeTab === "budget_planner" && !showMobileMoreSheet
+                ? "text-emerald-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <Wallet className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px] tracking-tight">Budget</span>
+          </button>
+
+          {/* Center Hero Tab: OCR Scanner */}
+          <div className="flex justify-center -mt-5">
+            <button
+              type="button"
+              id="mobile-bottom-tab-scan"
+              onClick={() => {
+                setActiveTab("ocr_scanner");
+                setShowMobileMoreSheet(false);
+              }}
+              className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform"
+              title="Scan Receipt with Gemini OCR"
+            >
+              <Camera className="w-6 h-6" />
+            </button>
+          </div>
+
+          {/* Tab 3: Daily Expenses */}
+          <button
+            type="button"
+            id="mobile-bottom-tab-expenses"
+            onClick={() => {
+              setActiveTab("daily_expenses");
+              setShowMobileMoreSheet(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 transition-all ${
+              activeTab === "daily_expenses" && !showMobileMoreSheet
+                ? "text-emerald-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <Receipt className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px] tracking-tight">Expenses</span>
+          </button>
+
+          {/* Tab 4: More / Hub */}
+          <button
+            type="button"
+            id="mobile-bottom-tab-more"
+            onClick={() => setShowMobileMoreSheet(!showMobileMoreSheet)}
+            className={`flex flex-col items-center justify-center py-1 transition-all ${
+              showMobileMoreSheet
+                ? "text-indigo-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <MoreHorizontal className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px] tracking-tight">More</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile More Sheet Drawer (Mobile Screens < md) */}
+      {showMobileMoreSheet && (
+        <div 
+          className="md:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex flex-col justify-end animate-in fade-in duration-200"
+          onClick={() => setShowMobileMoreSheet(false)}
+        >
+          <div
+            className="bg-white rounded-t-3xl border-t border-slate-200 p-5 pb-safe shadow-2xl max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Grab bar */}
+            <div className="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mb-4" />
+
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900 font-display">Voultix Tools & Services</h3>
+                <p className="text-[11px] text-slate-500">Analytics, Portfolios, AI & Governance</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileMoreSheet(false)}
+                className="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 mb-4">
+              <button
+                type="button"
+                id="mobile-drawer-income-btn"
+                onClick={() => {
+                  setActiveTab("income");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "income"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <TrendingUp className="w-5 h-5 text-emerald-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Incomes & Inflow</div>
+                  <div className="text-[10px] text-slate-400">Salary & Retainers</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                id="mobile-drawer-loans-btn"
+                onClick={() => {
+                  setActiveTab("loans");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "loans"
+                    ? "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <HandCoins className="w-5 h-5 text-indigo-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Loans & Lent</div>
+                  <div className="text-[10px] text-slate-400">Debts & Receivables</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                id="mobile-drawer-ai-guide-btn"
+                onClick={() => {
+                  setActiveTab("ai_guide");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "ai_guide"
+                    ? "bg-teal-50 border-teal-300 text-teal-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <Compass className="w-5 h-5 text-teal-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">AI Spending Guide</div>
+                  <div className="text-[10px] text-slate-400">Speedometer & 50/30/20</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("analytics");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "analytics"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <PieChart className="w-5 h-5 text-emerald-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Visual Analytics</div>
+                  <div className="text-[10px] text-slate-400">Charts & Trends</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("accounts");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "accounts"
+                    ? "bg-teal-50 border-teal-300 text-teal-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <Landmark className="w-5 h-5 text-teal-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Cards & Accounts</div>
+                  <div className="text-[10px] text-slate-400">Bank Portfolios</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("investment");
+                  setShowMobileMoreSheet(false);
+                }}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                  activeTab === "investment"
+                    ? "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold"
+                    : "bg-slate-50 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <TrendingUp className="w-5 h-5 text-indigo-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Investment Advisor</div>
+                  <div className="text-[10px] text-slate-400">SIP & Risk Strategy</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  setShowAiAdvisorDrawer(true);
+                }}
+                className="p-3 rounded-2xl border border-indigo-200/90 bg-indigo-50/80 text-indigo-950 text-left flex flex-col justify-between transition-all"
+              >
+                <Sparkles className="w-5 h-5 text-indigo-600 mb-2 animate-pulse" />
+                <div>
+                  <div className="text-xs font-bold">AI Copilot Chat</div>
+                  <div className="text-[10px] text-indigo-600">Contextual Advice</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  setShowPushNotificationModal(true);
+                }}
+                className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex flex-col justify-between"
+              >
+                <BellRing className="w-5 h-5 text-slate-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Push Alerts Center</div>
+                  <div className="text-[10px] text-slate-400">Configure Web Push</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  setShowCurrencyModal(true);
+                }}
+                className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex flex-col justify-between"
+              >
+                <Coins className="w-5 h-5 text-slate-600 mb-2" />
+                <div>
+                  <div className="text-xs font-bold">Active Currency</div>
+                  <div className="text-[10px] text-slate-400 font-mono font-bold text-emerald-600">{currency} (Tap to change)</div>
+                </div>
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  navigateToAdmin();
+                }}
+                className="inline-flex items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800"
+              >
+                <Shield className="w-4 h-4 text-indigo-600" />
+                <span>Admin Console</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  navigateToLanding();
+                }}
+                className="text-xs text-slate-500 font-semibold"
+              >
+                Landing Page
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* AI Expense & Investment Advisor Drawer */}
       <AiExpenseAdvisorDrawer
@@ -833,6 +1849,16 @@ export default function App() {
         onClose={() => setShowSubscriptionModal(false)}
         userProfile={userProfile}
         onUpdateSubscription={handleUpdateSubscription}
+      />
+
+      {/* Month-End Surplus Sweep Optimizer Modal */}
+      <MonthEndSweepModal
+        isOpen={showMonthEndSweepModal}
+        onClose={() => setShowMonthEndSweepModal(false)}
+        budgetItems={budgetItems}
+        bankAccounts={accounts}
+        cards={cards}
+        onConfirmSweep={handleMonthEndSweep}
       />
 
       {/* Mandatory Currency Setup Modal (prompts on account start) */}
@@ -877,7 +1903,13 @@ export default function App() {
         isOpen={showPushNotificationModal}
         onClose={() => setShowPushNotificationModal(false)}
         currency={currency}
-        onNavigateToTab={(tab) => setActiveTab(tab)}
+        alerts={alerts}
+        onDismissAlert={handleDismissAlert}
+        onMarkAllAlertsRead={handleMarkAllAlertsRead}
+        onNavigateToTab={(tab) => {
+          setActiveTab(tab);
+          setShowPushNotificationModal(false);
+        }}
       />
 
       {/* Professional Footer */}

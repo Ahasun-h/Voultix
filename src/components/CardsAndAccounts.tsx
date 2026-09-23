@@ -10,6 +10,7 @@ import {
   Trash2,
   DollarSign,
   TrendingUp,
+  Wifi,
 } from "lucide-react";
 import { BankAccount, PaymentCard } from "../types";
 import { formatCurrency } from "../utils/finance";
@@ -57,6 +58,10 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
   const [accBalance, setAccBalance] = useState<number>(10000);
   const [accMask, setAccMask] = useState("•••• 9988");
 
+  // Validation error states
+  const [cardError, setCardError] = useState<string | null>(null);
+  const [accError, setAccError] = useState<string | null>(null);
+
   // Totals calculations
   const totalAccountBalances = accounts.reduce((acc, a) => acc + a.balance, 0);
   const totalCreditOwed = cards
@@ -69,34 +74,64 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
   const netWorth = totalAccountBalances - totalCreditOwed;
 
   const handleCreateCard = () => {
-    if (!cardName) return;
+    setCardError(null);
+    if (!cardName.trim()) {
+      setCardError("Card Label is required.");
+      return;
+    }
+    if (cardBalance === undefined || cardBalance === null || isNaN(cardBalance) || cardBalance < 0) {
+      setCardError("Current Balance is mandatory and must be a valid amount (>= 0).");
+      return;
+    }
+    if (cardType === "Credit" && (!creditLimit || creditLimit <= 0)) {
+      setCardError("Credit Limit is required and must be greater than 0.");
+      return;
+    }
+
     onAddCard({
-      name: cardName,
+      name: cardName.trim(),
       cardType,
       network: cardNetwork,
-      cardMask,
-      currentBalance: cardBalance,
-      creditLimit: cardType === "Credit" ? creditLimit : undefined,
+      cardMask: cardMask.trim() || "•••• 4321",
+      currentBalance: Number(cardBalance),
+      creditLimit: cardType === "Credit" ? Number(creditLimit) : undefined,
       dueDate: cardType === "Credit" ? cardDueDate : undefined,
       color: cardType === "Credit" ? "#0f172a" : "#334155",
     });
     setShowAddCardModal(false);
     setCardName("");
+    setCardBalance(0);
+    setCardError(null);
   };
 
   const handleCreateAccount = () => {
-    if (!accName || !accInstitution) return;
+    setAccError(null);
+    if (!accName.trim()) {
+      setAccError("Account Label is required.");
+      return;
+    }
+    if (!accInstitution.trim()) {
+      setAccError("Financial Institution is required.");
+      return;
+    }
+    if (accBalance === undefined || accBalance === null || isNaN(accBalance) || accBalance < 0) {
+      setAccError("Current Balance is mandatory and must be a valid opening balance (>= 0).");
+      return;
+    }
+
     onAddAccount({
-      name: accName,
-      institution: accInstitution,
+      name: accName.trim(),
+      institution: accInstitution.trim(),
       type: accType,
-      balance: accBalance,
-      accountNumberMask: accMask,
+      balance: Number(accBalance),
+      accountNumberMask: accMask.trim() || "•••• 9988",
       color: "#1e3a8a",
     });
     setShowAddAccountModal(false);
     setAccName("");
     setAccInstitution("");
+    setAccBalance(10000);
+    setAccError(null);
   };
 
   return (
@@ -124,17 +159,17 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full md:w-auto">
             <button
               onClick={() => setShowAddCardModal(true)}
-              className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 border border-white/15"
+              className="flex-1 sm:flex-initial px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-white/15 min-h-[38px]"
             >
               <Plus className="w-3.5 h-3.5 text-emerald-400" />
               <span>Link New Card</span>
             </button>
             <button
               onClick={() => setShowAddAccountModal(true)}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm"
+              className="flex-1 sm:flex-initial px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[38px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Bank Account</span>
@@ -199,7 +234,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {cards.map((card) => {
             const isCredit = card.cardType === "Credit";
             const util =
@@ -211,7 +246,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
               <div
                 key={card.id}
                 id={`card-${card.id}`}
-                className="relative rounded-2xl p-5 text-white shadow-md flex flex-col justify-between aspect-8/5 overflow-hidden transition-all duration-300 hover:scale-[1.02]"
+                className="relative rounded-2xl p-4 sm:p-5 text-white shadow-lg flex flex-col justify-between min-h-[190px] aspect-8/5 overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:shadow-xl border border-white/15 group"
                 style={{
                   background:
                     card.network === "Visa"
@@ -221,50 +256,65 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                       : "linear-gradient(135deg, #134e4a 0%, #0f172a 100%)",
                 }}
               >
-                {/* Chip & Network */}
-                <div className="flex items-center justify-between">
-                  <div className="w-9 h-7 rounded-md bg-amber-400/80 border border-amber-200 shadow-inner flex items-center justify-center">
-                    <div className="w-5 h-4 border border-amber-700/40 rounded-xs" />
-                  </div>
+                {/* Subtle Luxury Gloss Shimmer Accents */}
+                <div className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-white/10 blur-2xl group-hover:bg-white/15 transition-all" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/10 via-transparent to-black/20" />
+
+                {/* Chip & Network & Contactless */}
+                <div className="relative z-10 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold tracking-widest uppercase text-white/70">
+                    {/* Realistic EMV Metallic Smart Chip */}
+                    <div className="w-9 h-7 rounded-md bg-gradient-to-tr from-amber-300 via-amber-400 to-amber-200 border border-amber-300/80 shadow-inner flex items-center justify-center relative overflow-hidden">
+                      <div className="w-full h-full border border-amber-900/30 rounded-xs flex flex-col justify-around py-0.5">
+                        <div className="h-[1px] bg-amber-800/30 w-full" />
+                        <div className="h-[1px] bg-amber-800/30 w-full" />
+                      </div>
+                      <div className="absolute w-3 h-full border-x border-amber-800/30" />
+                    </div>
+                    {/* Contactless Signal */}
+                    <Wifi className="w-3.5 h-3.5 text-white/70 rotate-90" />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white/90">
                       {card.cardType}
                     </span>
-                    <span className="font-extrabold text-sm tracking-wider font-display">{card.network}</span>
+                    <span className="font-extrabold text-sm tracking-wider font-display text-white">{card.network}</span>
                   </div>
                 </div>
 
                 {/* Card Number Mask */}
-                <div className="my-3">
-                  <span className="font-mono text-base tracking-widest text-slate-200 block">
+                <div className="relative z-10 my-3">
+                  <span className="font-mono text-base sm:text-lg tracking-[0.2em] text-white/95 font-semibold block drop-shadow-sm">
                     {card.cardMask}
                   </span>
-                  <span className="text-xs font-semibold text-white/90 truncate block mt-0.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-white/80 truncate block mt-1">
                     {card.name}
                   </span>
                 </div>
 
                 {/* Balance & Due Date */}
-                <div className="flex items-end justify-between border-t border-white/10 pt-2 text-xs">
+                <div className="relative z-10 flex items-end justify-between border-t border-white/15 pt-2.5 text-xs">
                   <div>
-                    <span className="text-[9px] uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[9px] uppercase tracking-wider text-slate-300/90 block font-medium">
                       {isCredit ? "Current Balance Due" : "Linked Debit Account"}
                     </span>
-                    <span className="font-bold font-display text-white text-sm">
+                    <span className="font-bold font-display text-white text-base">
                       {isVaultUnlocked ? formatCurrency(card.currentBalance, currency) : "••••"}
                     </span>
                   </div>
 
                   {isCredit && card.dueDate && (
                     <div className="text-right">
-                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Due Date</span>
+                      <span className="text-[9px] uppercase tracking-wider text-slate-300/90 block font-medium">Due Date</span>
                       <span className="text-amber-300 font-semibold text-[11px]">{card.dueDate}</span>
                     </div>
                   )}
 
                   <button
+                    type="button"
                     onClick={() => onDeleteCard(card.id)}
-                    className="p-1 hover:text-rose-400 text-white/40 transition-colors ml-1"
+                    className="p-1 hover:text-rose-300 text-white/40 hover:bg-white/10 rounded-lg transition-colors ml-1 cursor-pointer"
                     title="Remove card"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -331,12 +381,22 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
 
       {/* Add Card Modal */}
       {showAddCardModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add Payment Card</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-5 sm:p-6 shadow-xl border border-slate-200 max-h-[90dvh] overflow-y-auto">
+            <h3 className="text-base font-bold text-slate-900 mb-2 font-display">Add Payment Card</h3>
+            <p className="text-[11px] text-slate-500 mb-3">
+              Enter your card details. Live balances are mandatory to ensure accurate net worth tracking.
+            </p>
+
+            {cardError && (
+              <div className="p-2.5 mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-fadeIn">
+                ⚠️ {cardError}
+              </div>
+            )}
+
             <div className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Card Nickname</label>
+                <label className="font-semibold text-slate-600 block mb-1">Card Nickname *</label>
                 <input
                   type="text"
                   placeholder="e.g. Amazon Pay ICICI"
@@ -372,25 +432,34 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 </div>
               </div>
 
-              {cardType === "Credit" && (
+              {cardType === "Credit" ? (
                 <>
                   <div>
-                    <label className="font-semibold text-slate-600 block mb-1">Credit Limit ({currency})</label>
+                    <label className="font-semibold text-slate-600 block mb-1">Credit Limit ({currency}) *</label>
                     <input
                       type="number"
+                      min="1"
                       value={creditLimit}
                       onChange={(e) => setCreditLimit(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold"
+                      placeholder="e.g. 50000"
+                      required
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-600 block mb-1">Current Balance Due ({currency})</label>
+                    <label className="font-semibold text-slate-600 block mb-1">Current Balance Due ({currency}) *</label>
                     <input
                       type="number"
+                      min="0"
                       value={cardBalance}
                       onChange={(e) => setCardBalance(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-rose-600"
+                      placeholder="e.g. 4500 (owed dues)"
+                      required
                     />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Outstanding balance currently owed on this card.
+                    </span>
                   </div>
                   <div>
                     <label className="font-semibold text-slate-600 block mb-1">Due Date</label>
@@ -402,6 +471,22 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                     />
                   </div>
                 </>
+              ) : (
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">Current Card / Account Balance ({currency}) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={cardBalance}
+                    onChange={(e) => setCardBalance(Number(e.target.value))}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-emerald-700"
+                    placeholder="e.g. 15000"
+                    required
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Available cash balance accessible via this debit card.
+                  </span>
+                </div>
               )}
 
               <div>
@@ -418,14 +503,19 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
 
             <div className="flex justify-end gap-2 mt-6">
               <button
-                onClick={() => setShowAddCardModal(false)}
-                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+                type="button"
+                onClick={() => {
+                  setShowAddCardModal(false);
+                  setCardError(null);
+                }}
+                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleCreateCard}
-                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700"
+                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
               >
                 Save Card
               </button>
@@ -436,25 +526,35 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
 
       {/* Add Account Modal */}
       {showAddAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add Bank / Demat Account</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-5 sm:p-6 shadow-xl border border-slate-200 max-h-[90dvh] overflow-y-auto">
+            <h3 className="text-base font-bold text-slate-900 mb-2 font-display">Add Bank / Demat Account</h3>
+            <p className="text-[11px] text-slate-500 mb-3">
+              Add a bank or investment account. Current opening balance is mandatory for net worth calculation.
+            </p>
+
+            {accError && (
+              <div className="p-2.5 mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-fadeIn">
+                ⚠️ {accError}
+              </div>
+            )}
+
             <div className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Account Label</label>
+                <label className="font-semibold text-slate-600 block mb-1">Account Label *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Wealth Growth Demat"
+                  placeholder="e.g. Salary Account / Demat Portfolio"
                   value={accName}
                   onChange={(e) => setAccName(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Financial Institution</label>
+                <label className="font-semibold text-slate-600 block mb-1">Financial Institution *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Zerodha / HDFC Bank"
+                  placeholder="e.g. HDFC Bank / Zerodha / SBI"
                   value={accInstitution}
                   onChange={(e) => setAccInstitution(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -474,13 +574,19 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 </select>
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Current Balance ({currency})</label>
+                <label className="font-semibold text-slate-600 block mb-1">Current Active Balance ({currency}) *</label>
                 <input
                   type="number"
+                  min="0"
+                  placeholder="e.g. 25000"
                   value={accBalance}
                   onChange={(e) => setAccBalance(Number(e.target.value))}
-                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold"
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-slate-900"
+                  required
                 />
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  Mandatory: Opening liquid balance in this account.
+                </span>
               </div>
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Masked Account Number</label>
@@ -495,14 +601,19 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
 
             <div className="flex justify-end gap-2 mt-6">
               <button
-                onClick={() => setShowAddAccountModal(false)}
-                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+                type="button"
+                onClick={() => {
+                  setShowAddAccountModal(false);
+                  setAccError(null);
+                }}
+                className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleCreateAccount}
-                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700"
+                className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
               >
                 Save Account
               </button>

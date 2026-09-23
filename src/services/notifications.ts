@@ -102,6 +102,44 @@ export function saveStoredNotifications(items: PushNotificationItem[]) {
   }
 }
 
+// Play modern acoustic chime for notifications
+export function playNotificationChime(): void {
+  try {
+    if (typeof window === "undefined") return;
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    const ctx = new AudioContextClass();
+    const now = ctx.currentTime;
+
+    // First tone (523.25 Hz - C5)
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(523.25, now);
+    gain1.gain.setValueAtTime(0.08, now);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.35);
+
+    // Second harmonic tone (783.99 Hz - G5)
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(783.99, now + 0.1);
+    gain2.gain.setValueAtTime(0.09, now + 0.1);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(now + 0.1);
+    osc2.stop(now + 0.5);
+  } catch (e) {
+    // AudioContext might be awaiting user interaction or blocked
+  }
+}
+
 // Send a push notification immediately to the OS notification center (PC & Mobile)
 export async function triggerPushNotification(params: {
   title: string;
@@ -126,6 +164,16 @@ export async function triggerPushNotification(params: {
   const existing = getStoredNotifications();
   saveStoredNotifications([newItem, ...existing]);
 
+  // Dispatch custom window event for instant in-app reactivity
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent("voultix_push_notification", { detail: newItem }));
+    } catch (e) {}
+  }
+
+  // Play auditory push notification chime
+  playNotificationChime();
+
   // Check permission
   const perm = getNotificationPermission();
 
@@ -138,7 +186,7 @@ export async function triggerPushNotification(params: {
           await reg.showNotification(title, {
             body,
             icon: "/assets/icon.png",
-            badge: "/assets/icon.png",
+            badge: "/assets/badge.png",
             vibrate: [200, 100, 200],
             tag,
             renotify: true,
@@ -156,8 +204,9 @@ export async function triggerPushNotification(params: {
       const n = new Notification(title, {
         body,
         icon: "/assets/icon.png",
+        badge: "/assets/badge.png",
         tag,
-      });
+      } as any);
       n.onclick = () => {
         window.focus();
         n.close();

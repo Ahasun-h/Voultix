@@ -462,7 +462,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
         </div>
 
         {/* Chat Input Bar */}
-        <div className="p-3 bg-white border-t border-slate-200">
+        <div className="p-3 bg-white border-t border-slate-200 pb-safe">
           <form
             onSubmit={(e) => {
               e.preventDefault();

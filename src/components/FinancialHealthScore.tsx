@@ -103,29 +103,29 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <button
             onClick={onOpenCardsAccounts}
-            className="px-4 py-2 bg-slate-100/90 hover:bg-slate-200/80 text-slate-800 text-xs font-bold rounded-xl transition-all active:scale-95 flex items-center gap-2 border border-slate-200/80"
+            className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 bg-slate-100/90 hover:bg-slate-200/80 text-slate-800 text-xs font-bold rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2 border border-slate-200/80 min-h-[38px]"
           >
-            <CreditCard className="w-3.5 h-3.5 text-indigo-600" />
-            <span>{cardCount} Cards & {accountCount} Accounts</span>
+            <CreditCard className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="truncate">{cardCount} Cards & {accountCount} Accs</span>
           </button>
           <button
             onClick={onOpenAdvisor}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-2"
+            className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-500/20 transition-all active:scale-95 flex items-center justify-center gap-2 min-h-[38px]"
           >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Optimize With AI</span>
+            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Optimize With AI</span>
           </button>
         </div>
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 pt-6 items-stretch">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 pt-6 items-stretch">
         {/* Metric 1: Financial Health Score Gauge */}
-        <div className="flex items-center gap-4 bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 transition-all">
-          <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+        <div className="flex items-center gap-3 sm:gap-4 bg-white hover:bg-slate-50/60 p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all min-w-0">
+          <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 120 120">
               <defs>
                 <linearGradient id="scoreGaugeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -156,27 +156,27 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
               />
             </svg>
             <div className="absolute flex flex-col items-center justify-center text-center">
-              <span className={`text-2xl font-black font-display tracking-tight ${scoreColor}`}>
+              <span className={`text-xl sm:text-2xl font-black font-display tracking-tight ${scoreColor}`}>
                 {healthScore}
               </span>
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">/ 100</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Health Index</span>
-            <h3 className="text-sm font-extrabold text-slate-900 mt-0.5">{scoreRating} Standing</h3>
-            <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+            <h3 className="text-sm font-extrabold text-slate-900 mt-0.5 truncate">{scoreRating} Standing</h3>
+            <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
               {getDynamicRecommendation()}
             </p>
           </div>
         </div>
 
         {/* Metric 2: Savings Ratio */}
-        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+        <div className="bg-white hover:bg-slate-50/60 p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs flex flex-col justify-between transition-all min-w-0">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Savings Ratio</span>
-              <div className="p-1.5 bg-emerald-100/80 text-emerald-700 rounded-xl">
+              <div className="p-1.5 bg-emerald-100/80 text-emerald-700 rounded-xl shrink-0">
                 <Percent className="w-3.5 h-3.5" />
               </div>
             </div>
@@ -194,20 +194,20 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
                 style={{ width: `${Math.min(100, (savingsRatio / 35) * 100)}%` }}
               />
             </div>
-            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
-              <span>Saved: {isVaultUnlocked ? formatCurrency(monthlySavings, currency) : "••••"}</span>
-              <span className="font-bold text-emerald-600">25% Inv + 10% Emg</span>
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2 gap-2">
+              <span className="truncate">Saved: {isVaultUnlocked ? formatCurrency(monthlySavings, currency) : "••••"}</span>
+              <span className="font-bold text-emerald-600 shrink-0">25% Inv + 10% Emg</span>
             </div>
           </div>
         </div>
 
         {/* Metric 3: Debt-to-Income (DTI) Ratio */}
-        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+        <div className="bg-white hover:bg-slate-50/60 p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs flex flex-col justify-between transition-all min-w-0">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Debt-to-Income (DTI)</span>
               <div
-                className={`p-1.5 rounded-xl ${
+                className={`p-1.5 rounded-xl shrink-0 ${
                   debtToIncomeRatio <= 20
                     ? "bg-emerald-100/80 text-emerald-700"
                     : "bg-amber-100/80 text-amber-700"
@@ -224,7 +224,7 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
               >
                 {debtToIncomeRatio}%
               </span>
-              <span className="text-[11px] text-slate-400 font-medium">
+              <span className="text-[11px] text-slate-400 font-medium truncate">
                 {debtToIncomeRatio <= 20 ? "Healthy (<20%)" : "Moderate (20-35%)"}
               </span>
             </div>
@@ -244,19 +244,19 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
                 style={{ width: `${Math.min(100, (debtToIncomeRatio / 50) * 100)}%` }}
               />
             </div>
-            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
-              <span>Debt Due: {isVaultUnlocked ? formatCurrency(totalDebtPayments, currency) : "••••"}</span>
-              <span className="text-slate-400">No overdue fines</span>
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2 gap-2">
+              <span className="truncate">Debt Due: {isVaultUnlocked ? formatCurrency(totalDebtPayments, currency) : "••••"}</span>
+              <span className="text-slate-400 shrink-0">No overdue fines</span>
             </div>
           </div>
         </div>
 
         {/* Metric 4: Emergency Liquid Runway */}
-        <div className="bg-slate-50/70 hover:bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/70 flex flex-col justify-between transition-all">
+        <div className="bg-white hover:bg-slate-50/60 p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs flex flex-col justify-between transition-all min-w-0">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Emergency Runway</span>
-              <div className="p-1.5 bg-blue-100/80 text-blue-700 rounded-xl">
+              <div className="p-1.5 bg-blue-100/80 text-blue-700 rounded-xl shrink-0">
                 <Building2 className="w-3.5 h-3.5" />
               </div>
             </div>
@@ -265,7 +265,7 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
                 {emergencyFundRunwayMonths}
               </span>
               <span className="text-sm font-semibold text-slate-600">Months</span>
-              <span className="text-[11px] text-slate-400 font-medium ml-auto">Target: 3-6 Mos</span>
+              <span className="text-[11px] text-slate-400 font-medium ml-auto truncate">Target: 3-6 Mos</span>
             </div>
           </div>
 
@@ -277,10 +277,10 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
                 style={{ width: `${Math.min(100, (emergencyFundRunwayMonths / 6) * 100)}%` }}
               />
             </div>
-            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2">
-              <span>Income: {isVaultUnlocked ? formatCurrency(monthlyIncome, currency) : "••••"}</span>
-              <span className="text-indigo-600 font-bold">
-                {cardCount} Cards • {accountCount} Accounts
+            <div className="flex justify-between items-center text-[10px] text-slate-500 mt-2 gap-2">
+              <span className="truncate">Income: {isVaultUnlocked ? formatCurrency(monthlyIncome, currency) : "••••"}</span>
+              <span className="text-indigo-600 font-bold shrink-0">
+                {cardCount} Cards • {accountCount} Accs
               </span>
             </div>
           </div>

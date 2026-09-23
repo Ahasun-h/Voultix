@@ -209,7 +209,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[90dvh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-6 pt-6 pb-4 bg-gradient-to-b from-slate-900 to-slate-800 text-white relative">
           <button
@@ -264,7 +264,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Body Form */}
-        <div className="p-6 space-y-4 text-slate-700">
+        <div className="p-5 sm:p-6 space-y-4 text-slate-700 overflow-y-auto flex-1">
           {/* Status / Error feedback */}
           {errorMessage && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs flex items-start gap-2">

@@ -9,6 +9,7 @@ interface RealTimeAlertsBannerProps {
   onDismissAlert: (id: string) => void;
   onMarkAllAsRead: () => void;
   onNavigateToBudget: () => void;
+  onOpenPushManager?: () => void;
   currency?: string;
 }
 
@@ -19,6 +20,7 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
   onDismissAlert,
   onMarkAllAsRead,
   onNavigateToBudget,
+  onOpenPushManager,
   currency = "₹",
 }) => {
   const criticalAlerts = alerts.filter((a) => a.type === "danger" && !a.read);
@@ -37,31 +39,43 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-3">
           <div
             id="real-time-critical-alert-banner"
-            className="bg-rose-50/90 backdrop-blur-md border border-rose-200/80 rounded-2xl p-3 sm:px-5 sm:py-3 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-sm text-rose-950 transition-all"
+            className="bg-white/95 backdrop-blur-xl border border-rose-300/80 shadow-md shadow-rose-950/5 rounded-2xl p-3 sm:px-4 sm:py-2.5 flex items-center justify-between gap-3 text-xs transition-all animate-fadeIn"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-200 flex items-center justify-center shrink-0">
-                <AlertOctagon className="w-4 h-4 text-rose-600" />
+            {/* Left: Icon & Alert Summary */}
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-300/60 flex items-center justify-center shrink-0 text-rose-600 shadow-2xs">
+                <AlertOctagon className="w-4 h-4 animate-pulse" />
               </div>
-              <div className="text-xs sm:text-sm">
-                <span className="font-bold text-rose-900">Budget Warning:</span>{" "}
-                <span className="font-medium text-rose-800">
-                  {criticalAlerts[0].title} — {formatAlertText(criticalAlerts[0].message)}
+              <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-rose-600 text-white shadow-2xs shrink-0">
+                  ⚠️ Budget Warning
+                </span>
+                <span className="font-bold text-slate-900 text-xs sm:text-sm whitespace-nowrap">
+                  {criticalAlerts[0].title.replace(/^Critical Budget Breach:\s*/i, "").replace(/^Over-Budget Warning:\s*/i, "")}:
+                </span>
+                <span className="font-medium text-slate-600 text-xs sm:text-sm truncate">
+                  {formatAlertText(criticalAlerts[0].message)}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+
+            {/* Right: Actions */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
+                type="button"
+                id="banner-review-budget-btn"
                 onClick={onNavigateToBudget}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                className="px-3 sm:px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <span>Review Budget</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                id="banner-dismiss-btn"
                 onClick={() => onDismissAlert(criticalAlerts[0].id)}
-                className="p-1.5 text-rose-400 hover:text-rose-700 rounded-lg hover:bg-rose-100/50 transition-colors"
-                title="Dismiss banner"
+                className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                title="Dismiss warning banner"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -105,6 +119,32 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Web Push Notification Shortcut */}
+            {onOpenPushManager && (
+              <div className="px-4 py-2.5 bg-gradient-to-r from-indigo-50 to-emerald-50 border-b border-indigo-100/80 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-indigo-950">
+                  <div className="w-6 h-6 rounded-lg bg-indigo-600/10 text-indigo-700 flex items-center justify-center shrink-0">
+                    <BellRing className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <span className="font-bold block leading-tight">Web Push Notification Alerts</span>
+                    <span className="text-[10px] text-slate-500">Live OS banners for PC & Mobile</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  id="open-push-center-from-alerts-btn"
+                  onClick={() => {
+                    onClose();
+                    onOpenPushManager();
+                  }}
+                  className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold rounded-lg shadow-2xs transition-colors cursor-pointer shrink-0"
+                >
+                  Configure Push
+                </button>
+              </div>
+            )}
 
             {/* Alert List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">

@@ -37,6 +37,8 @@ export interface BudgetItem {
   notes?: string;
 }
 
+export type TransactionType = "expense" | "cash_withdrawal" | "credit_card_payment" | "loan_payment";
+
 export interface ExpenseRecord {
   id: string;
   date: string; // YYYY-MM-DD
@@ -44,11 +46,40 @@ export interface ExpenseRecord {
   amount: number;
   category: BudgetCategory;
   paymentMethod: "Credit Card" | "Debit Card" | "Cash" | "UPI / Digital Wallet" | "Net Banking";
+  transactionType?: TransactionType;
   accountId?: string;
   cardId?: string;
+  targetCardId?: string;
+  loanName?: string;
   receiptImage?: string;
   items?: { name: string; quantity: number; price: number }[];
   taxAmount?: number;
+  notes?: string;
+}
+
+export interface BudgetTransferRecord {
+  id: string;
+  timestamp: string;
+  sourceCategory: BudgetCategory;
+  destinationCategory: BudgetCategory;
+  amount: number;
+  rationale?: string;
+  isAiRecommended?: boolean;
+}
+
+export interface MonthEndSweepRecord {
+  id: string;
+  date?: string;
+  timestamp?: string;
+  totalUnspentSurplus?: number;
+  sweepAmount: number;
+  totalSweptAmount?: number;
+  destinationType: "savings" | "debt_payoff" | "rollover";
+  targetType?: "savings" | "debt" | "custom";
+  destinationId?: string;
+  destinationName?: string;
+  destinationDetails?: string;
+  surplusCategories?: { category: string; unspentAmount: number }[];
   notes?: string;
 }
 
@@ -56,9 +87,11 @@ export interface BankAccount {
   id: string;
   name: string;
   institution: string;
+  bankName?: string;
   type: "Checking" | "Savings" | "Emergency Fund" | "Investment / Demat";
   balance: number;
   accountNumberMask: string;
+  accountNumber?: string;
   color: string;
 }
 
@@ -66,13 +99,109 @@ export interface PaymentCard {
   id: string;
   name: string;
   cardType: "Credit" | "Debit";
+  type?: "credit" | "debit";
+  bank?: string;
   network: "Visa" | "Mastercard" | "RuPay" | "Amex";
   cardMask: string;
+  last4?: string;
   currentBalance: number;
   creditLimit?: number;
+  statementBalance?: number;
+  minimumPaymentDue?: number;
+  apr?: number;
   dueDate?: string;
   linkedAccountId?: string;
   color: string;
+}
+
+export type IncomeCategory =
+  | "Salary"
+  | "Freelance"
+  | "Business"
+  | "Investments"
+  | "Rental"
+  | "Side Hustle"
+  | "Gifts"
+  | "Other";
+
+export type IncomeFrequency =
+  | "Monthly"
+  | "Bi-Weekly"
+  | "Weekly"
+  | "One-Time"
+  | "Quarterly"
+  | "Annual";
+
+export interface IncomeRecord {
+  id: string;
+  sourceName: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  frequency: IncomeFrequency;
+  category: IncomeCategory;
+  destinationAccountId?: string;
+  isRecurring: boolean;
+  notes?: string;
+  receivedDate?: string;
+}
+
+export type LoanType =
+  | "Home Loan"
+  | "Personal Loan"
+  | "Auto / Car Loan"
+  | "Education Loan"
+  | "Business Loan"
+  | "Mortgage"
+  | "Other";
+
+export interface BankLoan {
+  id: string;
+  loanName: string;
+  lender: string;
+  loanType: LoanType;
+  principalAmount: number;
+  outstandingBalance: number;
+  interestRate: number; // Annual interest % (APR)
+  monthlyEmi: number;
+  tenureMonthsRemaining: number;
+  totalTenureMonths?: number;
+  startDate: string;
+  nextDueDate: string;
+  linkedAccountId?: string;
+  color: string;
+  status: "Active" | "Paid Off";
+  notes?: string;
+}
+
+export type BorrowerRelationship =
+  | "Friend"
+  | "Family"
+  | "Colleague"
+  | "Client"
+  | "Other";
+
+export interface LentRepayment {
+  id: string;
+  amount: number;
+  date: string;
+  destinationAccountId?: string;
+  notes?: string;
+}
+
+export interface MoneyLentRecord {
+  id: string;
+  borrowerName: string;
+  relationship?: BorrowerRelationship;
+  contactInfo?: string;
+  amountLent: number;
+  amountRepaid: number;
+  remainingBalance: number;
+  dateLent: string;
+  expectedReturnDate: string;
+  sourceAccountId?: string;
+  status: "Active" | "Partially Repaid" | "Settled" | "Overdue";
+  notes?: string;
+  repayments?: LentRepayment[];
 }
 
 export interface BudgetAlert {
@@ -96,6 +225,12 @@ export interface FinancialHealthMetrics {
   emergencyFundRunwayMonths: number;
   healthScore: number; // 0-100
   scoreRating: "Excellent" | "Good" | "Fair" | "Attention Needed";
+  totalMoneyLentReceivable?: number;
+  totalBankLoansDebt?: number;
+  totalCreditCardDebt?: number;
+  totalBankBalances?: number;
+  netWorth?: number;
+  dailySafeToSpend?: number;
 }
 
 export type AuthProviderType = "email" | "google" | "apple" | "anonymous" | "demo";

@@ -8,6 +8,7 @@ interface SalaryAllocationRuleProps {
   currency: string;
   budgetItems: BudgetItem[];
   isVaultUnlocked: boolean;
+  onUpdateSalary?: (newSalary: number) => void;
 }
 
 export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
@@ -15,8 +16,10 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
   currency,
   budgetItems,
   isVaultUnlocked,
+  onUpdateSalary,
 }) => {
   const [simulationSalary, setSimulationSalary] = useState(currentSalary);
+  const [applySuccess, setApplySuccess] = useState(false);
 
   useEffect(() => {
     setSimulationSalary(currentSalary);
@@ -126,8 +129,8 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
         </div>
 
         {/* Salary Input / Quick Simulator */}
-        <div className="flex items-center gap-2.5 bg-slate-50/90 border border-slate-200/80 px-3 py-1.5 rounded-2xl">
-          <label className="text-xs font-semibold text-slate-500">Monthly Base:</label>
+        <div className="flex items-center justify-between sm:justify-start gap-2.5 bg-slate-50/90 border border-slate-200/80 px-3 py-1.5 rounded-2xl w-full sm:w-auto">
+          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Monthly Base:</label>
           <div className="flex items-center bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-2xs focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500">
             <span className="px-2 py-1 text-xs text-slate-500 font-bold bg-slate-100/80 border-r border-slate-200 select-none">
               {currency}
@@ -139,9 +142,31 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
               className="w-24 px-2 py-1 text-xs font-bold bg-transparent border-0 focus:outline-none text-slate-900"
             />
           </div>
+          {onUpdateSalary && simulationSalary !== currentSalary && (
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateSalary(simulationSalary);
+                setApplySuccess(true);
+                setTimeout(() => setApplySuccess(false), 2500);
+              }}
+              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Apply to Budget</span>
+            </button>
+          )}
+
+          {applySuccess && (
+            <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1 animate-fadeIn">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Saved!
+            </span>
+          )}
+
           <button
+            type="button"
             onClick={() => setSimulationSalary(currentSalary)}
-            className="text-[11px] text-emerald-600 hover:text-emerald-700 font-bold hover:underline transition-colors"
+            className="text-[11px] text-slate-400 hover:text-slate-600 font-semibold hover:underline transition-colors"
           >
             Reset
           </button>

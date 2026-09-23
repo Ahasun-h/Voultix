@@ -11,9 +11,16 @@ import {
   TrendingUp,
   ArrowUpRight,
   ArrowDownRight,
+  ArrowRightLeft,
+  Sparkles,
+  PiggyBank,
+  RefreshCw,
+  ArrowRight,
+  ShieldCheck,
+  Scale,
 } from "lucide-react";
 import { BudgetItem, BudgetCategory } from "../types";
-import { formatCurrency } from "../utils/finance";
+import { formatCurrency, recommendBestCategoryToTakeFrom } from "../utils/finance";
 
 interface BudgetPlannerProps {
   budgetItems: BudgetItem[];
@@ -23,6 +30,12 @@ interface BudgetPlannerProps {
   onUpdateBudgetItem: (item: BudgetItem) => void;
   onAddBudgetItem: (item: Omit<BudgetItem, "id">) => void;
   onDeleteBudgetItem: (id: string) => void;
+  onTransferCategoryFunds?: (
+    sourceCategory: BudgetCategory,
+    destinationCategory: BudgetCategory,
+    amount: number
+  ) => void;
+  onOpenMonthEndSweep?: () => void;
 }
 
 export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
@@ -33,6 +46,8 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
   onUpdateBudgetItem,
   onAddBudgetItem,
   onDeleteBudgetItem,
+  onTransferCategoryFunds,
+  onOpenMonthEndSweep,
 }) => {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editEstimated, setEditEstimated] = useState<number>(0);
@@ -44,10 +59,88 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
   const [newEstimated, setNewEstimated] = useState<number>(2000);
   const [newActual, setNewActual] = useState<number>(0);
 
+  // Category-to-Category Transfer & AI Recommendation Modal State
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferDestCategory, setTransferDestCategory] = useState<BudgetCategory>("Food & Dining");
+  const [transferSourceCategory, setTransferSourceCategory] = useState<BudgetCategory>("Entertainment");
+  const [transferAmount, setTransferAmount] = useState<number>(500);
+  const [aiAdvice, setAiAdvice] = useState<{
+    bestCategory: BudgetCategory;
+    availableSurplus: number;
+    utilizationPercent: number;
+    rationale: string;
+  } | null>(null);
+  const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
+  const [transferError, setTransferError] = useState<string | null>(null);
+
   const totalEstimated = budgetItems.reduce((acc, item) => acc + item.estimated, 0);
   const totalActual = budgetItems.reduce((acc, item) => acc + item.actual, 0);
   const totalDifference = totalEstimated - totalActual;
   const netMonthlySavingsSurplus = salary - totalActual;
+
+  const handleOpenTransferFor = (destCat?: BudgetCategory) => {
+    setTransferError(null);
+    setTransferSuccess(null);
+    setAiAdvice(null);
+    if (destCat) {
+      setTransferDestCategory(destCat);
+      const destItem = budgetItems.find((b) => b.category === destCat);
+      const needed = destItem && destItem.actual > destItem.estimated
+        ? destItem.actual - destItem.estimated
+        : 1000;
+      const rec = recommendBestCategoryToTakeFrom(budgetItems, needed, destCat);
+      if (rec) {
+        setAiAdvice(rec);
+        setTransferSourceCategory(rec.bestCategory);
+        setTransferAmount(Math.min(rec.availableSurplus, needed > 0 ? needed : 1000));
+      }
+    }
+    setShowTransferModal(true);
+  };
+
+  const handleAskAiRecommendation = () => {
+    setTransferError(null);
+    const destItem = budgetItems.find((b) => b.category === transferDestCategory);
+    const needed = destItem && destItem.actual > destItem.estimated
+      ? destItem.actual - destItem.estimated
+      : 1000;
+    const rec = recommendBestCategoryToTakeFrom(budgetItems, needed, transferDestCategory);
+    if (rec) {
+      setAiAdvice(rec);
+      setTransferSourceCategory(rec.bestCategory);
+      setTransferAmount(Math.min(rec.availableSurplus, needed > 0 ? needed : 1000));
+    } else {
+      setTransferError("All categories are near or above capacity. No significant surplus available to reallocate.");
+    }
+  };
+
+  const handleExecuteTransfer = () => {
+    setTransferError(null);
+    if (transferSourceCategory === transferDestCategory) {
+      setTransferError("Source and Destination categories must be different.");
+      return;
+    }
+    const sourceItem = budgetItems.find((b) => b.category === transferSourceCategory);
+    if (!sourceItem) return;
+    if (transferAmount <= 0) {
+      setTransferError("Transfer amount must be greater than 0.");
+      return;
+    }
+    if (sourceItem.estimated < transferAmount) {
+      setTransferError(`Cannot transfer ${formatCurrency(transferAmount, currency)}. "${sourceItem.category}" only has ${formatCurrency(sourceItem.estimated, currency)} total estimated budget.`);
+      return;
+    }
+
+    if (onTransferCategoryFunds) {
+      onTransferCategoryFunds(transferSourceCategory, transferDestCategory, transferAmount);
+      setTransferSuccess(`Successfully transferred ${formatCurrency(transferAmount, currency)} from ${transferSourceCategory} to ${transferDestCategory}!`);
+      setTimeout(() => {
+        setShowTransferModal(false);
+        setTransferSuccess(null);
+        setAiAdvice(null);
+      }, 1600);
+    }
+  };
 
   const startEdit = (item: BudgetItem) => {
     setEditingItemId(item.id);
@@ -79,7 +172,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
   return (
     <div id="monthly-budget-planner-card" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 mb-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-100">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold font-display text-slate-900 tracking-tight">
@@ -90,26 +183,51 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Reconstructed from your Monthly Budget Planner sheet with instant overspending alerts.
+            Autonomous category budgets, real-time rebalancing, and AI surplus transfers.
           </p>
         </div>
 
-        {/* Salary Banner & Add Category */}
-        <div className="flex items-center gap-3">
-          <div className="bg-slate-50 border border-slate-200 px-4 py-2 rounded-xl">
+        {/* Salary Banner, Month-End Sweep, Transfer Funds & Add Category */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-xl">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
               Salary / Net Income
             </span>
-            <span className="text-base font-extrabold font-display text-slate-900">
+            <span className="text-sm font-extrabold font-display text-slate-900">
               {isVaultUnlocked ? formatCurrency(salary, currency) : "••••••••"}
             </span>
           </div>
 
+          {onOpenMonthEndSweep && (
+            <button
+              type="button"
+              id="budget-month-end-sweep-btn"
+              onClick={onOpenMonthEndSweep}
+              className="px-3 py-2 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+              title="Sweep unused monthly money to Savings or Debt"
+            >
+              <PiggyBank className="w-3.5 h-3.5" />
+              <span>Month-End Sweep</span>
+            </button>
+          )}
+
           <button
-            onClick={() => setShowAddModal(true)}
-            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 shadow-xs"
+            type="button"
+            id="budget-transfer-funds-btn"
+            onClick={() => handleOpenTransferFor()}
+            className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            title="Reallocate funds from one category to another"
           >
-            <Plus className="w-4 h-4" />
+            <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Transfer Funds</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+          >
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Category</span>
           </button>
         </div>
@@ -153,7 +271,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
 
       {/* Spreadsheet Budget Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full text-left text-xs">
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-slate-100/80 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
             <tr>
               <th className="py-3 px-4">Budget Category</th>
@@ -297,6 +415,14 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
                     ) : (
                       <div className="flex items-center justify-end gap-1 text-slate-400">
                         <button
+                          type="button"
+                          onClick={() => handleOpenTransferFor(item.category)}
+                          className="p-1 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                          title={`Transfer / cover funds for ${item.category}`}
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           onClick={() => startEdit(item)}
                           className="p-1 hover:text-slate-700 hover:bg-slate-100 rounded"
                           title="Edit limits"
@@ -355,7 +481,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
       {/* Add Category Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200 max-h-[90dvh] overflow-y-auto">
             <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add New Budget Category</h3>
             <div className="space-y-3 text-xs">
               <div>
@@ -398,6 +524,197 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
                 className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700"
               >
                 Add Category
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reallocate / Transfer Category Funds & AI Advisor Modal */}
+      {showTransferModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[90dvh] flex flex-col animate-fadeIn">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600">
+                  <ArrowRightLeft className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 font-display">Transfer Category Budget</h3>
+                  <p className="text-[11px] text-slate-500">Rebalance money between categories dynamically.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTransferModal(false);
+                  setTransferError(null);
+                  setTransferSuccess(null);
+                  setAiAdvice(null);
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto py-4 space-y-4 text-xs">
+              {transferError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium animate-fadeIn">
+                  ⚠️ {transferError}
+                </div>
+              )}
+              {transferSuccess && (
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold flex items-center gap-2 animate-fadeIn">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{transferSuccess}</span>
+                </div>
+              )}
+
+              {/* AI Best Category Recommendation Box */}
+              <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-50/90 to-purple-50/70 border border-indigo-200/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-indigo-900 font-bold">
+                    <Sparkles className="w-4 h-4 text-indigo-600 animate-pulse" />
+                    <span>AI Rebalance Advisor</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAskAiRecommendation}
+                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-bold shadow-2xs active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Suggest Best Source</span>
+                  </button>
+                </div>
+
+                {aiAdvice ? (
+                  <div className="text-[11px] text-slate-700 space-y-1.5 pt-1">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 font-bold">
+                        Take from: {aiAdvice.bestCategory}
+                      </span>
+                      <span className="text-emerald-700 font-mono">
+                        +{formatCurrency(aiAdvice.availableSurplus, currency)} surplus
+                      </span>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed bg-white/70 p-2 rounded-lg border border-indigo-100">
+                      {aiAdvice.rationale}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Click "Suggest Best Source" and AI will evaluate your spending across all categories to recommend the safest discretionary surplus to pull from.
+                  </p>
+                )}
+              </div>
+
+              {/* Category Selectors & Amount */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Source Category */}
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Take Money From (Source)</label>
+                  <select
+                    value={transferSourceCategory}
+                    onChange={(e) => setTransferSourceCategory(e.target.value as BudgetCategory)}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-900"
+                  >
+                    {budgetItems.map((item) => {
+                      const surplus = item.estimated - item.actual;
+                      return (
+                        <option key={item.id} value={item.category}>
+                          {item.category} ({surplus >= 0 ? `+${formatCurrency(surplus, currency)} surplus` : `over by ${formatCurrency(Math.abs(surplus), currency)}`})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {/* Destination Category */}
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Add Money To (Destination)</label>
+                  <select
+                    value={transferDestCategory}
+                    onChange={(e) => setTransferDestCategory(e.target.value as BudgetCategory)}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-semibold text-slate-900"
+                  >
+                    {budgetItems.map((item) => (
+                      <option key={item.id} value={item.category}>
+                        {item.category} (Est: {formatCurrency(item.estimated, currency)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Transfer Amount */}
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Transfer Amount ({currency})</label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="1"
+                    value={transferAmount}
+                    onChange={(e) => setTransferAmount(Number(e.target.value))}
+                    className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-slate-900 text-sm"
+                  />
+                  <div className="flex gap-1.5 mt-1.5">
+                    {[200, 500, 1000, 2000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setTransferAmount(preset)}
+                        className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold transition-colors"
+                      >
+                        +{formatCurrency(preset, currency)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Impact Preview */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
+                <span className="font-bold text-slate-700 block text-[11px] uppercase tracking-wide">
+                  Live Rebalance Impact
+                </span>
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>{transferSourceCategory} Budget:</span>
+                  <span className="font-mono font-bold text-rose-600">
+                    -{formatCurrency(transferAmount, currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>{transferDestCategory} Budget:</span>
+                  <span className="font-mono font-bold text-emerald-600">
+                    +{formatCurrency(transferAmount, currency)}
+                  </span>
+                </div>
+                <div className="pt-1 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Overall Monthly Budget:</span>
+                  <span className="font-semibold text-slate-900">Unchanged ({formatCurrency(totalEstimated, currency)})</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-200 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteTransfer}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Confirm Transfer</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>

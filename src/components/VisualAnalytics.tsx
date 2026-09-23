@@ -68,7 +68,9 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
   const [filterStatus, setFilterStatus] = useState<"all" | "over" | "warning" | "safe">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"burn" | "spend" | "target" | "variance" | "name">("burn");
-  const [viewMode, setViewMode] = useState<"cards" | "compact">("cards");
+  const [viewMode, setViewMode] = useState<"chart" | "cards" | "compact">("chart");
+  const [chartSubtype, setChartSubtype] = useState<"grouped" | "burn_waterfall">("grouped");
+  const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
 
   // Category Icons & Badges
   const categoryIconMap: Record<string, { icon: React.ReactNode; bg: string; text: string }> = {
@@ -421,7 +423,7 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
             </div>
 
             {/* Bar Chart Container */}
-            <div className="h-44 w-full flex items-end gap-2 pt-4 pb-2 border-b border-slate-100 relative">
+            <div className="h-44 w-full flex items-end gap-1.5 sm:gap-2 pt-4 pb-2 border-b border-slate-100 relative overflow-x-auto no-scrollbar">
               {dailyEntries.map((day) => {
                 const heightPercent = maxDaily > 0 ? (day.amount / maxDaily) * 100 : 0;
                 const isHovered = hoveredDay?.day === day.date;
@@ -498,8 +500,21 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-            {/* View Mode Toggle */}
+            {/* View Mode Toggle: Chart, Cards, Compact */}
             <div className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs">
+              <button
+                type="button"
+                id="view-mode-chart-btn"
+                onClick={() => setViewMode("chart")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  viewMode === "chart"
+                    ? "bg-white text-indigo-700 shadow-xs border border-slate-200/50"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Chart</span>
+              </button>
               <button
                 type="button"
                 id="view-mode-cards-btn"
@@ -803,6 +818,330 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
             >
               Reset Filters & Search
             </button>
+          </div>
+        )}
+
+        {/* VIEW 0: Interactive Comparative Chart Visualization */}
+        {viewMode === "chart" && filteredAndSortedItems.length > 0 && (
+          <div className="bg-slate-50/70 rounded-3xl border border-slate-200/80 p-5 sm:p-6 space-y-6 shadow-2xs">
+            {/* Chart Toolbar & Legend */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/70">
+              {/* Legend */}
+              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Legend:
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-700">
+                  <span className="w-3 h-3 rounded-md bg-indigo-600 shadow-2xs" />
+                  <span>Planned Target</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-700">
+                  <span className="w-3 h-3 rounded-md bg-emerald-500 shadow-2xs" />
+                  <span>Safe (&le;85%)</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-700">
+                  <span className="w-3 h-3 rounded-md bg-amber-500 shadow-2xs" />
+                  <span>Near Cap (85-100%)</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-700">
+                  <span className="w-3 h-3 rounded-md bg-rose-500 shadow-2xs" />
+                  <span>Exceeded (&gt;100%)</span>
+                </span>
+              </div>
+
+              {/* Chart Subtype Selector */}
+              <div className="flex items-center p-1 bg-white rounded-xl border border-slate-200 text-xs self-start sm:self-auto shadow-2xs">
+                <button
+                  type="button"
+                  id="chart-subtype-grouped-btn"
+                  onClick={() => setChartSubtype("grouped")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                    chartSubtype === "grouped"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Grouped Dual-Bars
+                </button>
+                <button
+                  type="button"
+                  id="chart-subtype-waterfall-btn"
+                  onClick={() => setChartSubtype("burn_waterfall")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                    chartSubtype === "burn_waterfall"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Burn &amp; Threshold Gauge
+                </button>
+              </div>
+            </div>
+
+            {/* Sub-view A: Grouped Dual-Bars (Side-by-side Planned vs Realized) */}
+            {chartSubtype === "grouped" && (
+              <div className="space-y-4">
+                {(() => {
+                  const maxAmount = Math.max(
+                    ...filteredAndSortedItems.map((item) => Math.max(item.estimated, item.actual)),
+                    1
+                  );
+
+                  return (
+                    <div className="space-y-3.5">
+                      {filteredAndSortedItems.map((item) => {
+                        const estWidthPct = (item.estimated / maxAmount) * 100;
+                        const actWidthPct = (item.actual / maxAmount) * 100;
+                        const burnPercent = item.estimated > 0 ? (item.actual / item.estimated) * 100 : 0;
+                        const isOver = item.actual > item.estimated;
+                        const isWarning = !isOver && item.actual >= item.estimated * 0.85;
+                        const variance = item.estimated - item.actual;
+                        const isHovered = hoveredCategory === item.category;
+
+                        const categoryMeta = categoryIconMap[item.category] || {
+                          icon: <Layers className="w-4 h-4" />,
+                          bg: "bg-slate-100 border-slate-200 text-slate-600",
+                          text: "text-slate-600",
+                        };
+
+                        const actualBarColor = isOver
+                          ? "from-rose-500 to-rose-600"
+                          : isWarning
+                          ? "from-amber-500 to-amber-600"
+                          : "from-emerald-500 to-teal-500";
+
+                        return (
+                          <div
+                            key={item.id}
+                            onMouseEnter={() => setHoveredCategory(item.category)}
+                            onMouseLeave={() => setHoveredCategory(null)}
+                            className={`p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 ${
+                              isHovered
+                                ? "bg-white border-indigo-300 shadow-md scale-[1.008]"
+                                : "bg-white/95 border-slate-200/80 hover:border-slate-300 hover:bg-white"
+                            }`}
+                          >
+                            {/* Row Header: Category & Metrics */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <div className={`p-2 rounded-xl border shrink-0 ${categoryMeta.bg}`}>
+                                  {categoryMeta.icon}
+                                </div>
+                                <div>
+                                  <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 font-display">
+                                    {item.category}
+                                  </h4>
+                                  <span className="text-[10px] text-slate-400 font-medium">
+                                    {isOver
+                                      ? "Deficit: exceeded monthly cap"
+                                      : isWarning
+                                      ? "Warning: reached 85% safety cap"
+                                      : "Disciplined execution"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Right status badges */}
+                              <div className="flex items-center gap-2 self-start sm:self-auto">
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                    isOver
+                                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                                      : isWarning
+                                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  }`}
+                                >
+                                  {burnPercent.toFixed(1)}% Executed
+                                </span>
+
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                    isOver
+                                      ? "bg-rose-100/80 text-rose-800"
+                                      : "bg-emerald-100/80 text-emerald-800"
+                                  }`}
+                                >
+                                  {isOver
+                                    ? `-${formatCurrency(Math.abs(variance), currency)} Deficit`
+                                    : `+${formatCurrency(variance, currency)} Surplus`}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenRebalanceForCategory(item.category)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                  title={`Rebalance ${item.category} with AI`}
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Dual Grouped Bars Visualization */}
+                            <div className="space-y-1.5 pl-0 sm:pl-10">
+                              {/* 1. Planned Budget Bar (Indigo) */}
+                              <div className="flex items-center gap-3">
+                                <span className="text-[10px] font-bold text-slate-400 w-16 sm:w-20 shrink-0 uppercase tracking-tight">
+                                  Target
+                                </span>
+                                <div className="flex-1 bg-slate-100 h-4 rounded-lg overflow-hidden p-0.5 relative">
+                                  <div
+                                    className="h-full rounded-md bg-gradient-to-r from-indigo-500 to-indigo-600 transition-all duration-500 flex items-center justify-end pr-2"
+                                    style={{ width: `${Math.max(6, estWidthPct)}%` }}
+                                  >
+                                    {estWidthPct > 18 && (
+                                      <span className="text-[9px] font-extrabold text-white font-mono leading-none">
+                                        {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="text-[11px] font-bold text-slate-700 w-20 text-right font-mono shrink-0">
+                                  {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
+                                </span>
+                              </div>
+
+                              {/* 2. Realized Actual Bar (Color-coded) */}
+                              <div className="flex items-center gap-3">
+                                <span className="text-[10px] font-bold text-slate-400 w-16 sm:w-20 shrink-0 uppercase tracking-tight">
+                                  Realized
+                                </span>
+                                <div className="flex-1 bg-slate-100 h-4 rounded-lg overflow-hidden p-0.5 relative">
+                                  <div
+                                    className={`h-full rounded-md bg-gradient-to-r ${actualBarColor} transition-all duration-500 flex items-center justify-end pr-2 ${
+                                      isOver ? "animate-pulse shadow-sm shadow-rose-500/30" : ""
+                                    }`}
+                                    style={{ width: `${Math.max(6, actWidthPct)}%` }}
+                                  >
+                                    {actWidthPct > 18 && (
+                                      <span className="text-[9px] font-extrabold text-white font-mono leading-none">
+                                        {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`text-[11px] font-bold w-20 text-right font-mono shrink-0 ${
+                                    isOver ? "text-rose-600 font-black" : "text-slate-900"
+                                  }`}
+                                >
+                                  {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Sub-view B: Burn & Threshold Waterfall Gauge */}
+            {chartSubtype === "burn_waterfall" && (
+              <div className="space-y-4">
+                {/* 100% Benchmark Header Line */}
+                <div className="relative pt-6 pb-2">
+                  <div className="absolute top-0 right-[25%] -translate-x-1/2 flex flex-col items-center">
+                    <span className="text-[10px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full shadow-2xs">
+                      100% Target Limit
+                    </span>
+                    <div className="w-0.5 h-3 bg-indigo-400" />
+                  </div>
+
+                  <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <span>0% Start</span>
+                    <span>50% Mid-Month</span>
+                    <span className="text-indigo-600 font-extrabold mr-[22%]">100% Planned Limit</span>
+                    <span>130%+ Over</span>
+                  </div>
+
+                  {/* Benchmark Grid Guide Lines */}
+                  <div className="space-y-3.5">
+                    {filteredAndSortedItems.map((item) => {
+                      const burnPercent = item.estimated > 0 ? (item.actual / item.estimated) * 100 : 0;
+                      const isOver = item.actual > item.estimated;
+                      const isWarning = !isOver && item.actual >= item.estimated * 0.85;
+                      const variance = item.estimated - item.actual;
+
+                      const categoryMeta = categoryIconMap[item.category] || {
+                        icon: <Layers className="w-4 h-4" />,
+                        bg: "bg-slate-100 border-slate-200 text-slate-600",
+                        text: "text-slate-600",
+                      };
+
+                      // Normalize to chart width where 100% is at 75% width of track
+                      const chartTrackWidthPct = Math.min(100, (burnPercent / 133.3) * 100);
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="bg-white p-3.5 rounded-2xl border border-slate-200/80 hover:border-indigo-300 transition-all shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between text-xs mb-2">
+                            <div className="flex items-center gap-2">
+                              <div className={`p-1.5 rounded-lg border ${categoryMeta.bg}`}>
+                                {categoryMeta.icon}
+                              </div>
+                              <span className="font-bold text-slate-900 text-xs">{item.category}</span>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-slate-500 text-[11px]">
+                                {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"} /{" "}
+                                {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
+                              </span>
+                              <span
+                                className={`text-[11px] font-black px-2 py-0.5 rounded-md ${
+                                  isOver
+                                    ? "bg-rose-100 text-rose-700"
+                                    : isWarning
+                                    ? "bg-amber-100 text-amber-700"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {burnPercent.toFixed(1)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Gauge Track with 100% Vertical Guideline */}
+                          <div className="relative w-full bg-slate-100 h-3.5 rounded-full overflow-hidden border border-slate-200/70 p-0.5">
+                            {/* 100% marker line inside track */}
+                            <div className="absolute top-0 bottom-0 left-[75%] w-0.5 bg-indigo-500/80 z-10" />
+
+                            {/* Actual Fill */}
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                isOver
+                                  ? "bg-gradient-to-r from-rose-500 via-rose-600 to-rose-700 shadow-xs shadow-rose-500/25"
+                                  : isWarning
+                                  ? "bg-gradient-to-r from-amber-500 to-amber-600 shadow-xs shadow-amber-500/25"
+                                  : "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-xs shadow-emerald-500/25"
+                              }`}
+                              style={{ width: `${Math.max(4, chartTrackWidthPct)}%` }}
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1.5">
+                            <span>
+                              {isOver
+                                ? `Overspent by ${formatCurrency(Math.abs(variance), currency)}`
+                                : `${formatCurrency(variance, currency)} cushion remaining`}
+                            </span>
+                            <span className={isOver ? "text-rose-600 font-bold" : "text-emerald-700 font-semibold"}>
+                              {isOver ? "⚠️ Above 100% Cap" : "✓ Within Safe Bound"}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -1080,7 +1080,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
             {/* Users Data Table */}
             <div className="bg-slate-900/90 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[700px] text-left text-xs">
                   <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
                       <th className="px-6 py-4">User Details</th>
@@ -1209,8 +1209,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp, sys
 
             {/* Modal: Add or Edit User */}
             {showAddUserModal && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-                <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative">
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overflow-y-auto">
+                <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl relative max-h-[90dvh] overflow-y-auto my-auto">
                   <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
                     <h3 className="text-lg font-bold text-white">
                       {editingUser ? "Edit Voultix User" : "Create New Managed User"}

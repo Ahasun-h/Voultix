@@ -206,13 +206,13 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden relative max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs">
+      <div className="bg-white rounded-3xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden relative max-h-[90dvh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Top Header */}
-        <div className="bg-linear-to-r from-emerald-900 via-teal-950 to-slate-900 text-white p-6 relative shrink-0">
+        <div className="bg-linear-to-r from-emerald-900 via-teal-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
-            className="absolute top-5 right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+            className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -226,7 +226,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
             </span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black font-display text-white">
+          <h2 className="text-lg sm:text-2xl font-black font-display text-white pr-6">
             Update Spending Amount & Let AI Decide the Rest
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
@@ -235,7 +235,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-slate-800">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 flex-1 text-slate-800">
           {/* STEP 1: Select Category & Set New Amount */}
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">

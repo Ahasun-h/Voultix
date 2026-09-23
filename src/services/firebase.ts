@@ -34,6 +34,9 @@ import {
   PaymentCard,
   BankAccount,
   AuthProviderType,
+  IncomeRecord,
+  BankLoan,
+  MoneyLentRecord,
 } from "../types";
 
 // Initialize Firebase App instance
@@ -512,3 +515,99 @@ export async function saveChatMessageToFirestore(
     console.warn("Could not sync chat message to Firestore cloud, kept locally:", err);
   }
 }
+
+// Subscribe to Incomes
+export function subscribeIncomes(
+  userId: string,
+  onUpdate: (incomes: IncomeRecord[]) => void
+) {
+  const colRef = collection(db, "users", userId, "incomes");
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const list: IncomeRecord[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as IncomeRecord);
+      });
+      list.sort((a, b) => b.date.localeCompare(a.date));
+      onUpdate(list);
+    },
+    (err) => {
+      handleFirestoreSubscriptionNotice("incomes", err);
+    }
+  );
+}
+
+export async function saveIncomeToFirestore(userId: string, income: IncomeRecord) {
+  const docRef = doc(db, "users", userId, "incomes", income.id);
+  await setDoc(docRef, income, { merge: true });
+}
+
+export async function deleteIncomeFromFirestore(userId: string, incomeId: string) {
+  const docRef = doc(db, "users", userId, "incomes", incomeId);
+  await deleteDoc(docRef);
+}
+
+// Subscribe to Bank Loans
+export function subscribeLoans(
+  userId: string,
+  onUpdate: (loans: BankLoan[]) => void
+) {
+  const colRef = collection(db, "users", userId, "bankLoans");
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const list: BankLoan[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as BankLoan);
+      });
+      onUpdate(list);
+    },
+    (err) => {
+      handleFirestoreSubscriptionNotice("bankLoans", err);
+    }
+  );
+}
+
+export async function saveLoanToFirestore(userId: string, loan: BankLoan) {
+  const docRef = doc(db, "users", userId, "bankLoans", loan.id);
+  await setDoc(docRef, loan, { merge: true });
+}
+
+export async function deleteLoanFromFirestore(userId: string, loanId: string) {
+  const docRef = doc(db, "users", userId, "bankLoans", loanId);
+  await deleteDoc(docRef);
+}
+
+// Subscribe to Money Lent ("Loans I Give Others")
+export function subscribeMoneyLent(
+  userId: string,
+  onUpdate: (records: MoneyLentRecord[]) => void
+) {
+  const colRef = collection(db, "users", userId, "moneyLent");
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const list: MoneyLentRecord[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as MoneyLentRecord);
+      });
+      list.sort((a, b) => b.dateLent.localeCompare(a.dateLent));
+      onUpdate(list);
+    },
+    (err) => {
+      handleFirestoreSubscriptionNotice("moneyLent", err);
+    }
+  );
+}
+
+export async function saveMoneyLentToFirestore(userId: string, record: MoneyLentRecord) {
+  const docRef = doc(db, "users", userId, "moneyLent", record.id);
+  await setDoc(docRef, record, { merge: true });
+}
+
+export async function deleteMoneyLentFromFirestore(userId: string, recordId: string) {
+  const docRef = doc(db, "users", userId, "moneyLent", recordId);
+  await deleteDoc(docRef);
+}
+

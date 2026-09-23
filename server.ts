@@ -257,7 +257,7 @@ app.get("/api/health", (_req, res) => {
 // Endpoint: Receipt OCR & Automatic Expense Categorization
 app.post("/api/receipt-ocr", async (req, res) => {
   try {
-    const { imageBase64, mimeType = "image/jpeg" } = req.body;
+    const { imageBase64, mimeType = "image/jpeg", userCurrency = "₹" } = req.body;
 
     if (!imageBase64) {
       return res.status(400).json({ error: "Missing imageBase64 in request body." });
@@ -273,7 +273,7 @@ Extract the following information in strict JSON format:
 - time: Time if visible, or null
 - totalAmount: The final total amount paid as a numeric value (no currency symbols)
 - taxAmount: Tax or GST/VAT amount as a numeric value if listed, or 0
-- currency: Currency symbol or code, such as "₹" (INR) or "$" (USD)
+- currency: Currency symbol or code, matching user's preferred currency "${userCurrency}" unless clearly designated otherwise on the bill
 - category: Pick the single most accurate category from:
   ["Groceries", "Food & Dining", "House Rent", "Electricity & Bills", "Travel", "Shopping", "Entertainment", "Emergency Fund", "Investments", "Healthcare", "Other"]
 - paymentMethod: One of ["Credit Card", "Debit Card", "Cash", "UPI / Digital Wallet", "Net Banking", "Unknown"]
@@ -344,7 +344,7 @@ Extract the following information in strict JSON format:
         merchantName: "Scanned Receipt",
         date: new Date().toISOString().split("T")[0],
         totalAmount: 350,
-        currency: "₹",
+        currency: req.body?.userCurrency || "₹",
         category: "Groceries",
         paymentMethod: "UPI / Digital Wallet",
         items: [{ name: "Items scanned from receipt", quantity: 1, price: 350 }],
