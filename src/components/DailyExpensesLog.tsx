@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ExpenseRecord, BudgetCategory } from "../types";
 import { formatCurrency } from "../utils/finance";
+import { AdMobBanner } from "./AdMobBanner";
 
 interface DailyExpensesLogProps {
   expenses: ExpenseRecord[];
@@ -23,6 +24,7 @@ interface DailyExpensesLogProps {
   onAddManualExpense: (expense: Omit<ExpenseRecord, "id">) => void;
   onOpenOcrScanner: () => void;
   categories: BudgetCategory[];
+  userTier?: "free" | "pro";
 }
 
 export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
@@ -33,6 +35,7 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
   onAddManualExpense,
   onOpenOcrScanner,
   categories,
+  userTier = "free",
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -196,7 +199,7 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
             <p className="text-xs text-slate-400 mt-1">Try clearing your search or scan a new receipt.</p>
           </div>
         ) : (
-          sortedDates.map((dateStr) => {
+          sortedDates.map((dateStr, dateIndex) => {
             const dayExpenses = groupedByDate[dateStr];
             const dayTotal = dayExpenses.reduce((acc, e) => acc + e.amount, 0);
 
@@ -270,6 +273,13 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
                     </div>
                   ))}
                 </div>
+
+                {/* Native In-Feed AdMob Banner for Free Users */}
+                {dateIndex === 0 && userTier !== "pro" && (
+                  <div className="pt-2">
+                    <AdMobBanner format="in-feed" userTier={userTier} />
+                  </div>
+                )}
               </div>
             );
           })

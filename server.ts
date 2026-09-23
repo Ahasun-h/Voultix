@@ -52,6 +52,26 @@ let adminSystemSettings = {
   autoLockMinutes: 15,
 };
 
+let admobConfig = {
+  appId: "ca-app-pub-3940256099942544~3347511713",
+  bannerAdUnitId: "ca-app-pub-3940256099942544/6300978111",
+  interstitialAdUnitId: "ca-app-pub-3940256099942544/1033173712",
+  rewardedAdUnitId: "ca-app-pub-3940256099942544/5224354917",
+  nativeAdUnitId: "ca-app-pub-3940256099942544/2247696110",
+  testMode: true,
+  enabled: true,
+  autoShowInterstitialAfterScans: true,
+};
+
+let admobStats = {
+  impressions: 48,
+  clicks: 6,
+  estimatedEarnings: 3.42,
+  fillRate: 98.6,
+  ecpm: 2.15,
+  rewardedCompleted: 12,
+};
+
 let managedUsers = [
   {
     id: "usr-admin-01",
@@ -948,6 +968,50 @@ app.post("/api/admin/settings", (req, res) => {
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
+});
+
+// ==========================================
+// GOOGLE ADMOB MONETIZATION API ENDPOINTS
+// ==========================================
+app.get("/api/admob/config", (_req, res) => {
+  return res.json({ success: true, config: admobConfig, stats: admobStats });
+});
+
+app.post("/api/admob/config", (req, res) => {
+  admobConfig = { ...admobConfig, ...req.body };
+  addAuditLog(
+    "AdMob Configuration Updated",
+    "admin@gmail.com",
+    `AdMob active: ${admobConfig.enabled ? "Enabled" : "Disabled"}, TestMode: ${admobConfig.testMode}`,
+    "system"
+  );
+  return res.json({ success: true, config: admobConfig, stats: admobStats });
+});
+
+app.post("/api/admob/impression", (req, res) => {
+  const { format = "banner" } = req.body;
+  admobStats.impressions += 1;
+  const cpm = format === "rewarded" ? 0.08 : format === "interstitial" ? 0.04 : 0.01;
+  admobStats.estimatedEarnings = Number((admobStats.estimatedEarnings + cpm).toFixed(2));
+  return res.json({ success: true, stats: admobStats });
+});
+
+app.post("/api/admob/click", (_req, res) => {
+  admobStats.clicks += 1;
+  admobStats.estimatedEarnings = Number((admobStats.estimatedEarnings + 0.25).toFixed(2));
+  return res.json({ success: true, stats: admobStats });
+});
+
+app.post("/api/admob/reward", (_req, res) => {
+  admobStats.rewardedCompleted += 1;
+  admobStats.estimatedEarnings = Number((admobStats.estimatedEarnings + 0.12).toFixed(2));
+  addAuditLog(
+    "AdMob Rewarded Video Completed",
+    "User",
+    "User completed AdMob sponsored video and claimed high-token Pro AI bonus.",
+    "system"
+  );
+  return res.json({ success: true, stats: admobStats });
 });
 
 // 4. Test Single AI Provider

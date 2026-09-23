@@ -62,6 +62,23 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (healthScore / 100) * circumference;
 
+  // Dynamic diagnostic advice based on weakest financial health pillar
+  const getDynamicRecommendation = () => {
+    if (healthScore >= 80) {
+      return "Optimal wealth trajectory: disciplined debt and strong savings.";
+    }
+    if (debtToIncomeRatio > 30) {
+      return `Pay down high-interest card debt (${debtToIncomeRatio}% DTI) to elevate score.`;
+    }
+    if (emergencyFundRunwayMonths < 3) {
+      return `Build emergency reserves (${emergencyFundRunwayMonths} mos active, target 3-6 mos).`;
+    }
+    if (savingsRatio < 25) {
+      return `Boost monthly investments to 25%+ to hit fiduciary target.`;
+    }
+    return "Trim non-essential discretionary expenses to reach 80+.";
+  };
+
   return (
     <div
       id="financial-health-card"
@@ -149,9 +166,7 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Health Index</span>
             <h3 className="text-sm font-extrabold text-slate-900 mt-0.5">{scoreRating} Standing</h3>
             <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-              {healthScore >= 75
-                ? "Optimal savings and disciplined debt burden."
-                : "Reduce non-essential shopping to reach 80+."}
+              {getDynamicRecommendation()}
             </p>
           </div>
         </div>

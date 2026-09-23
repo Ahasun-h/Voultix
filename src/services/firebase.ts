@@ -244,6 +244,19 @@ function formatAuthErrorMessage(error: any, providerName?: string): string {
   }
 }
 
+// Helper to gracefully silence normal guest/offline abort errors
+function handleFirestoreSubscriptionNotice(entityName: string, err: any) {
+  if (
+    err?.name === "AbortError" ||
+    err?.code === "permission-denied" ||
+    err?.code === "unavailable"
+  ) {
+    // Normal for offline or unauthenticated guest session; do not pollute console with errors
+    return;
+  }
+  console.warn(`Firestore ${entityName} notice:`, err?.message || err);
+}
+
 // Sync User Profile
 export function subscribeUserProfile(
   userId: string,
@@ -260,7 +273,7 @@ export function subscribeUserProfile(
       }
     },
     (err) => {
-      console.error("Error subscribing to user profile:", err);
+      handleFirestoreSubscriptionNotice("user profile", err);
     }
   );
 }
@@ -311,7 +324,7 @@ export function subscribeBudgets(
       onUpdate(list);
     },
     (err) => {
-      console.error("Error subscribing to budgets:", err);
+      handleFirestoreSubscriptionNotice("budgets", err);
     }
   );
 }
@@ -344,7 +357,7 @@ export function subscribeExpenses(
       onUpdate(list);
     },
     (err) => {
-      console.error("Error subscribing to expenses:", err);
+      handleFirestoreSubscriptionNotice("expenses", err);
     }
   );
 }
@@ -375,7 +388,7 @@ export function subscribeCards(
       onUpdate(list);
     },
     (err) => {
-      console.error("Error subscribing to cards:", err);
+      handleFirestoreSubscriptionNotice("cards", err);
     }
   );
 }
@@ -406,7 +419,7 @@ export function subscribeAccounts(
       onUpdate(list);
     },
     (err) => {
-      console.error("Error subscribing to accounts:", err);
+      handleFirestoreSubscriptionNotice("accounts", err);
     }
   );
 }

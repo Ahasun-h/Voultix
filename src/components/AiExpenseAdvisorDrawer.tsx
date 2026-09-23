@@ -16,10 +16,12 @@ import {
   RefreshCw,
   Crown,
   Zap,
+  Award,
 } from "lucide-react";
 import { BudgetItem, BankAccount, UserProfile } from "../types";
 import { StoredChatMessage, saveChatMessageToFirestore, subscribeChatHistory } from "../services/firebase";
 import { AdMobBanner } from "./AdMobBanner";
+import { triggerRewardedAd } from "../services/admob";
 
 interface AiExpenseAdvisorDrawerProps {
   isOpen: boolean;
@@ -54,9 +56,10 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
   const [selectedProvider, setSelectedProvider] = useState<"auto" | "gemini" | "openai" | "zai">("gemini");
   const [lastProviderUsed, setLastProviderUsed] = useState<string>("Google Gemini (gemini-3.8-flash)");
   const [lastTokenMode, setLastTokenMode] = useState<"low" | "high">(userTier === "pro" ? "high" : "low");
+  const [rewardedProBonus, setRewardedProBonus] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const isPro = userTier === "pro";
+  const isPro = userTier === "pro" || rewardedProBonus;
 
   // Calculate live Travel category context
   const travelBudget = budgetItems.find((b) => b.category === "Travel") || {
@@ -120,7 +123,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
         body: JSON.stringify({
           message: text,
           provider: selectedProvider,
-          userTier: userTier || "free",
+          userTier: isPro ? "pro" : "free",
           context: {
             currency,
             monthlySalary,
@@ -271,14 +274,41 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
               </>
             )}
           </div>
-          {onUpgradeClick && !isPro && (
-            <button
-              type="button"
-              onClick={onUpgradeClick}
-              className="px-2 py-0.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10px] rounded-md transition-colors shrink-0 shadow-2xs"
-            >
-              Get High Token Pro
-            </button>
+          {!isPro && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                id="watch-rewarded-ad-chat-btn"
+                onClick={() => {
+                  triggerRewardedAd("Pro High-Token AI Consultation", () => {
+                    setRewardedProBonus(true);
+                    setMessages((prev) => [
+                      ...prev,
+                      {
+                        id: `bonus-${Date.now()}`,
+                        role: "assistant",
+                        text: "🎉 **AdMob Rewarded Bonus Active!** Your consultations have been elevated to High-Token Pro Mode (2,048 tokens). Ask any complex financial query!",
+                        timestamp: new Date().toISOString(),
+                      },
+                    ]);
+                  });
+                }}
+                className="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-500 text-amber-300 font-bold text-[10px] rounded-md transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                title="Watch an AdMob rewarded ad to unlock high-token Pro consultations"
+              >
+                <Award className="w-3 h-3 text-amber-300" />
+                <span>Watch Ad for Pro Tokens</span>
+              </button>
+              {onUpgradeClick && (
+                <button
+                  type="button"
+                  onClick={onUpgradeClick}
+                  className="px-2 py-0.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10px] rounded-md transition-colors shrink-0 shadow-2xs cursor-pointer"
+                >
+                  Pro VIP
+                </button>
+              )}
+            </div>
           )}
         </div>
 

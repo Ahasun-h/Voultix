@@ -1,6 +1,40 @@
-import React, { useState } from "react";
-import { BarChart3, PieChart, TrendingUp, Calendar, Info, Layers, Sparkles } from "lucide-react";
-import { BudgetItem, ExpenseRecord } from "../types";
+import React, { useState, useMemo } from "react";
+import {
+  BarChart3,
+  PieChart,
+  TrendingUp,
+  TrendingDown,
+  Calendar,
+  Info,
+  Layers,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  AlertCircle,
+  Search,
+  Filter,
+  SlidersHorizontal,
+  Home,
+  Zap,
+  ShoppingBag,
+  Utensils,
+  Plane,
+  PiggyBank,
+  Shirt,
+  Film,
+  ShieldAlert,
+  HeartPulse,
+  ChevronDown,
+  Check,
+  X,
+  LayoutGrid,
+  ListFilter,
+  Target,
+  ArrowUpRight,
+  ShieldCheck,
+  Scale,
+} from "lucide-react";
+import { BudgetItem, BudgetCategory, ExpenseRecord } from "../types";
 import { formatCurrency } from "../utils/finance";
 import { AiSpendingDistributionModal } from "./AiSpendingDistributionModal";
 
@@ -28,6 +62,145 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
   const [hoveredSlice, setHoveredSlice] = useState<string | null>(null);
   const [hoveredDay, setHoveredDay] = useState<{ day: string; amount: number } | null>(null);
   const [isRebalanceModalOpen, setIsRebalanceModalOpen] = useState(false);
+  const [rebalanceCategory, setRebalanceCategory] = useState<BudgetCategory | undefined>(undefined);
+
+  // Filters, search & view mode for "Estimated vs. Actual"
+  const [filterStatus, setFilterStatus] = useState<"all" | "over" | "warning" | "safe">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"burn" | "spend" | "target" | "variance" | "name">("burn");
+  const [viewMode, setViewMode] = useState<"cards" | "compact">("cards");
+
+  // Category Icons & Badges
+  const categoryIconMap: Record<string, { icon: React.ReactNode; bg: string; text: string }> = {
+    "House Rent": {
+      icon: <Home className="w-4 h-4" />,
+      bg: "bg-indigo-50 border-indigo-200/70 text-indigo-600",
+      text: "text-indigo-600",
+    },
+    "Electricity & Bills": {
+      icon: <Zap className="w-4 h-4" />,
+      bg: "bg-amber-50 border-amber-200/70 text-amber-600",
+      text: "text-amber-600",
+    },
+    Groceries: {
+      icon: <ShoppingBag className="w-4 h-4" />,
+      bg: "bg-emerald-50 border-emerald-200/70 text-emerald-600",
+      text: "text-emerald-600",
+    },
+    "Food & Dining": {
+      icon: <Utensils className="w-4 h-4" />,
+      bg: "bg-rose-50 border-rose-200/70 text-rose-600",
+      text: "text-rose-600",
+    },
+    Travel: {
+      icon: <Plane className="w-4 h-4" />,
+      bg: "bg-sky-50 border-sky-200/70 text-sky-600",
+      text: "text-sky-600",
+    },
+    Savings: {
+      icon: <PiggyBank className="w-4 h-4" />,
+      bg: "bg-teal-50 border-teal-200/70 text-teal-600",
+      text: "text-teal-600",
+    },
+    Investments: {
+      icon: <TrendingUp className="w-4 h-4" />,
+      bg: "bg-purple-50 border-purple-200/70 text-purple-600",
+      text: "text-purple-600",
+    },
+    Shopping: {
+      icon: <Shirt className="w-4 h-4" />,
+      bg: "bg-pink-50 border-pink-200/70 text-pink-600",
+      text: "text-pink-600",
+    },
+    Entertainment: {
+      icon: <Film className="w-4 h-4" />,
+      bg: "bg-violet-50 border-violet-200/70 text-violet-600",
+      text: "text-violet-600",
+    },
+    "Emergency Fund": {
+      icon: <ShieldAlert className="w-4 h-4" />,
+      bg: "bg-emerald-50 border-emerald-300/70 text-emerald-700",
+      text: "text-emerald-700",
+    },
+    Healthcare: {
+      icon: <HeartPulse className="w-4 h-4" />,
+      bg: "bg-red-50 border-red-200/70 text-red-600",
+      text: "text-red-600",
+    },
+    Other: {
+      icon: <Layers className="w-4 h-4" />,
+      bg: "bg-slate-100 border-slate-200 text-slate-600",
+      text: "text-slate-600",
+    },
+  };
+
+  // Aggregated KPIs for Estimated vs Actual Execution
+  const totalEstimated = useMemo(
+    () => budgetItems.reduce((acc, item) => acc + item.estimated, 0),
+    [budgetItems]
+  );
+  const totalActual = useMemo(
+    () => budgetItems.reduce((acc, item) => acc + item.actual, 0),
+    [budgetItems]
+  );
+  const totalVariance = totalEstimated - totalActual;
+  const overallExecutionRate = totalEstimated > 0 ? (totalActual / totalEstimated) * 100 : 0;
+
+  const { overCount, warningCount, safeCount } = useMemo(() => {
+    let over = 0;
+    let warning = 0;
+    let safe = 0;
+    budgetItems.forEach((b) => {
+      if (b.actual > b.estimated) {
+        over++;
+      } else if (b.actual >= b.estimated * 0.85) {
+        warning++;
+      } else {
+        safe++;
+      }
+    });
+    return { overCount: over, warningCount: warning, safeCount: safe };
+  }, [budgetItems]);
+
+  const filteredAndSortedItems = useMemo(() => {
+    return budgetItems
+      .filter((item) => {
+        if (filterStatus === "over" && item.actual <= item.estimated) return false;
+        if (
+          filterStatus === "warning" &&
+          (item.actual > item.estimated || item.actual < item.estimated * 0.85)
+        )
+          return false;
+        if (filterStatus === "safe" && item.actual >= item.estimated * 0.85) return false;
+
+        if (
+          searchQuery.trim() &&
+          !item.category.toLowerCase().includes(searchQuery.toLowerCase().trim())
+        ) {
+          return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        const aBurn = a.estimated > 0 ? (a.actual / a.estimated) * 100 : 0;
+        const bBurn = b.estimated > 0 ? (b.actual / b.estimated) * 100 : 0;
+        const aVariance = a.actual - a.estimated;
+        const bVariance = b.actual - b.estimated;
+
+        if (sortBy === "burn") return bBurn - aBurn;
+        if (sortBy === "spend") return b.actual - a.actual;
+        if (sortBy === "target") return b.estimated - a.estimated;
+        if (sortBy === "variance") return bVariance - aVariance;
+        if (sortBy === "name") return a.category.localeCompare(b.category);
+        return 0;
+      });
+  }, [budgetItems, filterStatus, searchQuery, sortBy]);
+
+  const handleOpenRebalanceForCategory = (cat: BudgetCategory) => {
+    setRebalanceCategory(cat);
+    setIsRebalanceModalOpen(true);
+  };
 
   // 1. Prepare Donut Chart Data (Monthly Category Spending)
   const totalActualSpending = budgetItems.reduce((acc, item) => acc + item.actual, 0);
@@ -303,80 +476,592 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* SECTION 2: Estimated vs Actual Comparison Chart */}
-      <div className="bg-white/90 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-6 sm:p-7">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100/90 mb-6">
+      {/* SECTION 2: Modernized Estimated vs Actual Budget Execution Dashboard */}
+      <div id="estimated-vs-actual-section" className="bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-6 sm:p-7 space-y-6">
+        {/* Executive Header */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-100">
           <div>
-            <h3 className="font-extrabold text-base font-display text-slate-900 tracking-tight">
-              Estimated vs. Actual Budget Execution
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Side-by-side view comparing Planned Target Budget vs. Actual Realized Spending
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <div className="p-2 bg-gradient-to-br from-indigo-500/10 to-indigo-600/20 text-indigo-700 rounded-xl border border-indigo-200/60 shadow-2xs">
+                <Scale className="w-5 h-5 text-indigo-600" />
+              </div>
+              <h3 className="font-extrabold text-lg sm:text-xl font-display text-slate-900 tracking-tight">
+                Estimated vs. Actual Budget Execution
+              </h3>
+              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Live Audit
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 max-w-2xl">
+              Side-by-side comparative ledger tracking planned caps, realized burn rates, category variance, and real-time safety thresholds.
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-md bg-slate-300" />
-              <span className="font-semibold text-slate-600">Estimated Target</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-md bg-emerald-600" />
-              <span className="font-semibold text-emerald-800">Actual Realized</span>
-            </span>
+
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            {/* View Mode Toggle */}
+            <div className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs">
+              <button
+                type="button"
+                id="view-mode-cards-btn"
+                onClick={() => setViewMode("cards")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  viewMode === "cards"
+                    ? "bg-white text-slate-900 shadow-xs border border-slate-200/50"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                id="view-mode-compact-btn"
+                onClick={() => setViewMode("compact")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  viewMode === "compact"
+                    ? "bg-white text-slate-900 shadow-xs border border-slate-200/50"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <ListFilter className="w-3.5 h-3.5" />
+                <span>Compact</span>
+              </button>
+            </div>
+
+            {/* AI Spending Balancer Launcher */}
+            <button
+              type="button"
+              id="rebalance-spending-btn"
+              onClick={() => {
+                setRebalanceCategory(undefined);
+                setIsRebalanceModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shadow-sm shadow-indigo-600/20 cursor-pointer"
+              title="Launch autonomous 50/30/20 rebalancing engine"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300 animate-pulse" />
+              <span>AI Auto-Balancer</span>
+            </button>
           </div>
         </div>
 
-        {/* Comparison Bars */}
-        <div className="space-y-4">
-          {budgetItems.map((item) => {
-            const maxVal = Math.max(item.estimated, item.actual, 8000);
-            const estPercent = (item.estimated / maxVal) * 100;
-            const actPercent = (item.actual / maxVal) * 100;
-            const isOver = item.actual > item.estimated;
-
-            return (
-              <div key={item.id} className="space-y-1.5">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-bold text-slate-800">{item.category}</span>
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="text-slate-400 font-medium">
-                      Est: {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
-                    </span>
-                    <span className={`font-bold ${isOver ? "text-rose-600" : "text-emerald-700"}`}>
-                      Act: {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"}
-                    </span>
-                    {isOver && (
-                      <span className="text-[10px] font-bold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded-md">
-                        +{formatCurrency(item.actual - item.estimated, currency)} Over
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Double Bar Gauge */}
-                <div className="space-y-1.5 bg-slate-50/80 p-2.5 rounded-2xl border border-slate-100">
-                  {/* Estimated Bar */}
-                  <div className="w-full bg-slate-200/70 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-slate-400/80 h-full rounded-full"
-                      style={{ width: `${estPercent}%` }}
-                    />
-                  </div>
-                  {/* Actual Bar */}
-                  <div className="w-full bg-slate-200/70 h-2 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isOver
-                          ? "bg-gradient-to-r from-rose-500 to-rose-600"
-                          : "bg-gradient-to-r from-emerald-500 to-teal-500"
-                      }`}
-                      style={{ width: `${actPercent}%` }}
-                    />
-                  </div>
-                </div>
+        {/* Executive KPI Ribbon */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* Card 1: Target Budget */}
+          <div className="bg-slate-50/90 rounded-2xl p-4 border border-slate-200/70 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+              <span className="font-semibold uppercase tracking-wider text-[10px]">Planned Target</span>
+              <div className="p-1 bg-white rounded-lg border border-slate-200/60 text-slate-600">
+                <Target className="w-3.5 h-3.5" />
               </div>
-            );
-          })}
+            </div>
+            <div className="text-xl font-black font-display text-slate-900">
+              {isVaultUnlocked ? formatCurrency(totalEstimated, currency) : "••••"}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+              <span>Monthly target ceiling</span>
+            </div>
+          </div>
+
+          {/* Card 2: Realized Spending */}
+          <div className="bg-slate-50/90 rounded-2xl p-4 border border-slate-200/70 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+              <span className="font-semibold uppercase tracking-wider text-[10px]">Realized Spend</span>
+              <div className="p-1 bg-white rounded-lg border border-slate-200/60 text-indigo-600">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <div className="text-xl font-black font-display text-slate-900">
+              {isVaultUnlocked ? formatCurrency(totalActual, currency) : "••••"}
+            </div>
+            <div className="mt-1">
+              <div className="flex justify-between items-center text-[10px] text-slate-500 font-bold mb-1">
+                <span>Execution Rate</span>
+                <span className={overallExecutionRate > 100 ? "text-rose-600" : "text-emerald-700"}>
+                  {overallExecutionRate.toFixed(1)}%
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    overallExecutionRate > 100
+                      ? "bg-rose-500"
+                      : overallExecutionRate >= 85
+                      ? "bg-amber-500"
+                      : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${Math.min(100, overallExecutionRate)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Net Variance */}
+          <div className={`rounded-2xl p-4 border flex flex-col justify-between ${
+            totalVariance >= 0
+              ? "bg-emerald-50/40 border-emerald-200/70"
+              : "bg-rose-50/40 border-rose-200/70"
+          }`}>
+            <div className="flex items-center justify-between text-xs mb-1">
+              <span className={`font-semibold uppercase tracking-wider text-[10px] ${
+                totalVariance >= 0 ? "text-emerald-800" : "text-rose-800"
+              }`}>
+                Net Variance
+              </span>
+              <div className={`p-1 bg-white rounded-lg border ${
+                totalVariance >= 0 ? "border-emerald-200 text-emerald-700" : "border-rose-200 text-rose-700"
+              }`}>
+                {totalVariance >= 0 ? (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                )}
+              </div>
+            </div>
+            <div className={`text-xl font-black font-display ${
+              totalVariance >= 0 ? "text-emerald-700" : "text-rose-600"
+            }`}>
+              {isVaultUnlocked
+                ? totalVariance >= 0
+                  ? `+${formatCurrency(totalVariance, currency)}`
+                  : `-${formatCurrency(Math.abs(totalVariance), currency)}`
+                : "••••"}
+            </div>
+            <div className="text-[11px] font-medium mt-1">
+              {totalVariance >= 0 ? (
+                <span className="text-emerald-700">Surplus liquid buffer</span>
+              ) : (
+                <span className="text-rose-600">Net monthly budget deficit</span>
+              )}
+            </div>
+          </div>
+
+          {/* Card 4: Category Health Breakdown */}
+          <div className="bg-slate-50/90 rounded-2xl p-4 border border-slate-200/70 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+              <span className="font-semibold uppercase tracking-wider text-[10px]">Health Audit</span>
+              <span className="text-[10px] text-slate-400 font-mono">{budgetItems.length} total</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 my-1">
+              <button
+                type="button"
+                onClick={() => setFilterStatus(filterStatus === "safe" ? "all" : "safe")}
+                className={`text-[11px] px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
+                  filterStatus === "safe"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                }`}
+                title="Filter safe categories"
+              >
+                🟢 {safeCount} Safe
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus(filterStatus === "warning" ? "all" : "warning")}
+                className={`text-[11px] px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
+                  filterStatus === "warning"
+                    ? "bg-amber-600 text-white"
+                    : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                }`}
+                title="Filter categories near limit"
+              >
+                🟡 {warningCount} Near Cap
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus(filterStatus === "over" ? "all" : "over")}
+                className={`text-[11px] px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
+                  filterStatus === "over"
+                    ? "bg-rose-600 text-white"
+                    : "bg-rose-100 text-rose-800 hover:bg-rose-200"
+                }`}
+                title="Filter over-budget categories"
+              >
+                🔴 {overCount} Exceeded
+              </button>
+            </div>
+            <div className="text-[10px] text-slate-400">
+              Click status chip to filter categories
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Filter, Search & Sort Control Bar */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-slate-50/90 p-3 rounded-2xl border border-slate-200/60">
+          {/* Left: Search & Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search Input */}
+            <div className="relative min-w-[180px] sm:min-w-[210px]">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search category..."
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white rounded-xl border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 placeholder-slate-400 font-medium"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Filter Segmented Buttons */}
+            <div className="flex items-center flex-wrap gap-1 bg-white p-1 rounded-xl border border-slate-200/70 text-xs">
+              <button
+                type="button"
+                onClick={() => setFilterStatus("all")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                  filterStatus === "all"
+                    ? "bg-slate-900 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                All ({budgetItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("over")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                  filterStatus === "over"
+                    ? "bg-rose-600 text-white shadow-2xs"
+                    : "text-rose-700 hover:bg-rose-50"
+                }`}
+              >
+                Over ({overCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("warning")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                  filterStatus === "warning"
+                    ? "bg-amber-600 text-white shadow-2xs"
+                    : "text-amber-700 hover:bg-amber-50"
+                }`}
+              >
+                Near Cap ({warningCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("safe")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] ${
+                  filterStatus === "safe"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "text-emerald-700 hover:bg-emerald-50"
+                }`}
+              >
+                Safe ({safeCount})
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Sort Dropdown */}
+          <div className="flex items-center gap-2 self-end md:self-auto text-xs">
+            <span className="text-slate-500 font-semibold text-[11px] hidden sm:inline">Sort:</span>
+            <div className="relative">
+              <select
+                id="budget-execution-sort-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="appearance-none bg-white pl-3 pr-8 py-1.5 rounded-xl border border-slate-200/80 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-2xs"
+              >
+                <option value="burn">Highest Burn %</option>
+                <option value="spend">Actual Spend (High to Low)</option>
+                <option value="target">Target Budget (High to Low)</option>
+                <option value="variance">Deficit / Variance</option>
+                <option value="name">Category Name (A - Z)</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
+        {/* Empty State when no items match filters */}
+        {filteredAndSortedItems.length === 0 && (
+          <div className="py-12 px-4 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50">
+            <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+              <CheckCircle2 className="w-6 h-6 text-indigo-500" />
+            </div>
+            <h4 className="text-sm font-bold text-slate-800">No matching categories found</h4>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+              {searchQuery
+                ? `No budget categories matching "${searchQuery}".`
+                : "No categories currently match the selected health filter."}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus("all");
+                setSearchQuery("");
+              }}
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+            >
+              Reset Filters & Search
+            </button>
+          </div>
+        )}
+
+        {/* VIEW 1: Rich Interactive Card Grid */}
+        {viewMode === "cards" && filteredAndSortedItems.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredAndSortedItems.map((item) => {
+              const maxVal = Math.max(item.estimated, item.actual, 1);
+              const burnPercent = item.estimated > 0 ? (item.actual / item.estimated) * 100 : 0;
+              const isOver = item.actual > item.estimated;
+              const isWarning = !isOver && item.actual >= item.estimated * 0.85;
+              const remaining = item.estimated - item.actual;
+              const normalizedActualWidth = Math.min(100, (item.actual / (isOver ? item.actual : item.estimated)) * 100);
+
+              const categoryMeta = categoryIconMap[item.category] || {
+                icon: <Layers className="w-4 h-4" />,
+                bg: "bg-slate-100 border-slate-200 text-slate-600",
+                text: "text-slate-600",
+              };
+
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-slate-200/80 bg-white p-5 hover:border-indigo-300 hover:shadow-md transition-all duration-200 group flex flex-col justify-between relative overflow-hidden"
+                >
+                  {/* Subtle top indicator bar */}
+                  <div
+                    className={`absolute top-0 left-0 right-0 h-1 ${
+                      isOver
+                        ? "bg-rose-500"
+                        : isWarning
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
+                    }`}
+                  />
+
+                  {/* Card Header */}
+                  <div>
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2.5 rounded-xl border shrink-0 ${categoryMeta.bg}`}>
+                          {categoryMeta.icon}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-slate-900 group-hover:text-indigo-600 transition-colors">
+                            {item.category}
+                          </h4>
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            {isOver ? "Overspending limit" : isWarning ? "Near threshold cap" : "Disciplined execution"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Status Pill Badge */}
+                      <div>
+                        {isOver ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200/80 px-2.5 py-1 rounded-full shadow-2xs">
+                            <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />
+                            <span>+{isVaultUnlocked ? formatCurrency(item.actual - item.estimated, currency) : "••••"} Over</span>
+                          </span>
+                        ) : isWarning ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-full shadow-2xs">
+                            <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                            <span>{Math.round(burnPercent)}% Used</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full shadow-2xs">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <span>{Math.round(burnPercent)}% Safe</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Numeric Comparison Metrics Grid */}
+                    <div className="grid grid-cols-3 gap-2 py-3 px-3.5 bg-slate-50/90 rounded-xl border border-slate-100 text-center my-3">
+                      <div className="text-left">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Target</div>
+                        <div className="text-xs font-bold text-slate-700">
+                          {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
+                        </div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Realized</div>
+                        <div className={`text-xs font-bold ${isOver ? "text-rose-600" : "text-slate-900"}`}>
+                          {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          {isOver ? "Deficit" : "Remaining"}
+                        </div>
+                        <div className={`text-xs font-bold ${isOver ? "text-rose-600" : "text-emerald-700"}`}>
+                          {isVaultUnlocked
+                            ? isOver
+                              ? `-${formatCurrency(Math.abs(remaining), currency)}`
+                              : `${formatCurrency(remaining, currency)}`
+                            : "••••"}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dual-Track Visual Progress Gauge */}
+                    <div className="space-y-1.5 my-2">
+                      <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold">
+                        <span>Burn Gauge</span>
+                        <span className={`font-mono ${isOver ? "text-rose-600 font-black" : "text-slate-700"}`}>
+                          {burnPercent.toFixed(1)}%
+                        </span>
+                      </div>
+
+                      {/* Bar Track Container with Target Marker */}
+                      <div className="relative w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 p-0.5">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            isOver
+                              ? "bg-gradient-to-r from-rose-500 to-rose-600 shadow-xs shadow-rose-500/20"
+                              : isWarning
+                              ? "bg-gradient-to-r from-amber-500 to-amber-600 shadow-xs shadow-amber-500/20"
+                              : "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-xs shadow-emerald-500/20"
+                          }`}
+                          style={{ width: `${Math.min(100, burnPercent)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Footer Actions */}
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs mt-2">
+                    <span className="text-[11px] text-slate-500">
+                      {isOver ? (
+                        <span className="text-rose-600 font-bold">Action advised to rebalance</span>
+                      ) : (
+                        <span>On track for monthly goal</span>
+                      )}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRebalanceForCategory(item.category)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                      title={`Adjust ${item.category} budget with AI Balancer`}
+                    >
+                      <Sparkles className="w-3 h-3 text-indigo-500" />
+                      <span>Adjust with AI</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* VIEW 2: High-Density Compact List */}
+        {viewMode === "compact" && filteredAndSortedItems.length > 0 && (
+          <div className="space-y-2">
+            {filteredAndSortedItems.map((item) => {
+              const burnPercent = item.estimated > 0 ? (item.actual / item.estimated) * 100 : 0;
+              const isOver = item.actual > item.estimated;
+              const isWarning = !isOver && item.actual >= item.estimated * 0.85;
+              const remaining = item.estimated - item.actual;
+
+              const categoryMeta = categoryIconMap[item.category] || {
+                icon: <Layers className="w-4 h-4" />,
+                bg: "bg-slate-100 border-slate-200 text-slate-600",
+                text: "text-slate-600",
+              };
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-xs transition-all"
+                >
+                  {/* Category identity */}
+                  <div className="flex items-center gap-3 min-w-[200px]">
+                    <div className={`p-2 rounded-xl border shrink-0 ${categoryMeta.bg}`}>
+                      {categoryMeta.icon}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs text-slate-900">{item.category}</h4>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        Target: {isVaultUnlocked ? formatCurrency(item.estimated, currency) : "••••"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Centered Dual-Track Bar */}
+                  <div className="flex-1 max-w-md w-full px-2">
+                    <div className="flex justify-between items-center text-[10px] text-slate-500 font-bold mb-1">
+                      <span>Spent: {isVaultUnlocked ? formatCurrency(item.actual, currency) : "••••"}</span>
+                      <span className={isOver ? "text-rose-600 font-black" : isWarning ? "text-amber-600" : "text-emerald-700"}>
+                        {burnPercent.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200/60 p-0.5">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isOver
+                            ? "bg-gradient-to-r from-rose-500 to-rose-600"
+                            : isWarning
+                            ? "bg-gradient-to-r from-amber-500 to-amber-600"
+                            : "bg-gradient-to-r from-emerald-500 to-teal-500"
+                        }`}
+                        style={{ width: `${Math.min(100, burnPercent)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right: Variance & Actions */}
+                  <div className="flex items-center justify-between sm:justify-end gap-3 min-w-[170px]">
+                    <div className="text-right">
+                      <div className={`text-xs font-bold ${isOver ? "text-rose-600" : "text-emerald-700"}`}>
+                        {isVaultUnlocked
+                          ? isOver
+                            ? `+${formatCurrency(item.actual - item.estimated, currency)} Over`
+                            : `${formatCurrency(remaining, currency)} left`
+                          : "••••"}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {isOver ? "Limit exceeded" : "Remaining buffer"}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRebalanceForCategory(item.category)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                      title={`Rebalance ${item.category} with AI`}
+                    >
+                      <Sparkles className="w-4 h-4 text-indigo-500" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Section Footer Helper */}
+        <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+          <div className="flex items-center gap-4 text-[11px]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              <span>Safe (&lt;85%)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+              <span>Near Limit (85%–100%)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+              <span>Exceeded (&gt;100%)</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-indigo-600 font-bold">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Click &quot;Adjust with AI&quot; on any category to mathematically rebalance</span>
+          </div>
         </div>
       </div>
 
@@ -384,11 +1069,15 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
       {isRebalanceModalOpen && (
         <AiSpendingDistributionModal
           isOpen={isRebalanceModalOpen}
-          onClose={() => setIsRebalanceModalOpen(false)}
+          onClose={() => {
+            setIsRebalanceModalOpen(false);
+            setRebalanceCategory(undefined);
+          }}
           currency={currency}
           monthlySalary={monthlySalary}
           budgetItems={budgetItems}
           userTier={userTier}
+          initialCategory={rebalanceCategory}
           onApplyDistribution={async (newItems) => {
             if (onApplyDistribution) {
               await onApplyDistribution(newItems);
@@ -399,3 +1088,4 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
     </div>
   );
 };
+

@@ -386,15 +386,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                   )}
                 </div>
               ) : (
-                <button
-                  type="button"
-                  id="open-auth-modal-btn"
-                  onClick={onOpenAuthModal}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Login / Register</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {onNavigateToAdmin && (
+                    <button
+                      type="button"
+                      id="navbar-admin-guest-btn"
+                      onClick={onNavigateToAdmin}
+                      className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-600 bg-slate-100/80 hover:bg-indigo-50 border border-slate-200/80 transition-all"
+                      title="Open Enterprise Administration Dashboard (/admin)"
+                    >
+                      <Shield className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Admin</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    id="open-auth-modal-btn"
+                    onClick={onOpenAuthModal}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Login / Register</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>

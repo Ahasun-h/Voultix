@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Calculator, CheckCircle2, TrendingUp, Shield, Plane, User, Home, ArrowRight } from "lucide-react";
 import { formatCurrency } from "../utils/finance";
 import { BudgetItem } from "../types";
@@ -17,6 +17,10 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
   isVaultUnlocked,
 }) => {
   const [simulationSalary, setSimulationSalary] = useState(currentSalary);
+
+  useEffect(() => {
+    setSimulationSalary(currentSalary);
+  }, [currentSalary]);
 
   // Allocation rule percentages from user's uploaded formula
   const rules = [
@@ -124,13 +128,15 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
         {/* Salary Input / Quick Simulator */}
         <div className="flex items-center gap-2.5 bg-slate-50/90 border border-slate-200/80 px-3 py-1.5 rounded-2xl">
           <label className="text-xs font-semibold text-slate-500">Monthly Base:</label>
-          <div className="relative">
-            <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold">{currency}</span>
+          <div className="flex items-center bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-2xs focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500">
+            <span className="px-2 py-1 text-xs text-slate-500 font-bold bg-slate-100/80 border-r border-slate-200 select-none">
+              {currency}
+            </span>
             <input
               type="number"
               value={simulationSalary}
               onChange={(e) => setSimulationSalary(Number(e.target.value) || 0)}
-              className="w-28 pl-6 pr-2 py-1 text-xs font-bold bg-white border border-slate-300/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
+              className="w-24 px-2 py-1 text-xs font-bold bg-transparent border-0 focus:outline-none text-slate-900"
             />
           </div>
           <button

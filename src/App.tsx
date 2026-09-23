@@ -35,6 +35,9 @@ import { CurrencySetupModal } from "./components/CurrencySetupModal";
 import { AiExpenseAdvisorDrawer } from "./components/AiExpenseAdvisorDrawer";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { AdMobBanner } from "./components/AdMobBanner";
+import { AdMobInterstitialModal } from "./components/AdMobInterstitialModal";
+import { AdMobRewardedAdModal } from "./components/AdMobRewardedAdModal";
+import { triggerInterstitial } from "./services/admob";
 import { SubscriptionModal } from "./components/SubscriptionModal";
 import { AuthModal } from "./components/AuthModal";
 import { PushNotificationManager } from "./components/PushNotificationManager";
@@ -444,6 +447,13 @@ export default function App() {
         return item;
       })
     );
+
+    // Trigger AdMob Interstitial for free users after logging an expense/receipt
+    if (userProfile.subscriptionTier !== "pro") {
+      setTimeout(() => {
+        triggerInterstitial("Receipt / Expense Logged");
+      }, 1200);
+    }
   };
 
   // Handler: Update Budget Item
@@ -603,6 +613,7 @@ export default function App() {
           setActiveTab("budget_planner");
           setShowAlertsDrawer(false);
         }}
+        currency={currency}
       />
 
       {/* Main App Navigation & Security Status */}
@@ -714,6 +725,7 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
+              userTier={userProfile.subscriptionTier || "free"}
             />
           </div>
         )}
@@ -752,6 +764,7 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
+              userTier={userProfile.subscriptionTier || "free"}
             />
           </div>
         )}
@@ -801,7 +814,11 @@ export default function App() {
       </main>
 
       {/* Floating Action Launcher for AI Expense & Investment Advisor */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
+      <div
+        className={`fixed right-6 z-40 flex flex-col items-end gap-2 transition-all duration-300 ${
+          (userProfile.subscriptionTier || "free") === "free" ? "bottom-20" : "bottom-6"
+        }`}
+      >
         <button
           type="button"
           id="floating-ai-guide-btn"
@@ -841,6 +858,12 @@ export default function App() {
         format="banner"
         className="sticky bottom-0 z-30 shadow-lg border-t border-slate-200"
       />
+
+      {/* AdMob Full-Screen Interstitial Ad Modal */}
+      <AdMobInterstitialModal />
+
+      {/* AdMob Rewarded Video Ad Modal */}
+      <AdMobRewardedAdModal />
 
       {/* Pro Membership / Subscription Modal */}
       <SubscriptionModal

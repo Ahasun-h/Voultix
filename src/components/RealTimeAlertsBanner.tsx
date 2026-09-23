@@ -9,6 +9,7 @@ interface RealTimeAlertsBannerProps {
   onDismissAlert: (id: string) => void;
   onMarkAllAsRead: () => void;
   onNavigateToBudget: () => void;
+  currency?: string;
 }
 
 export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
@@ -18,9 +19,16 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
   onDismissAlert,
   onMarkAllAsRead,
   onNavigateToBudget,
+  currency = "₹",
 }) => {
   const criticalAlerts = alerts.filter((a) => a.type === "danger" && !a.read);
   const unreadAlerts = alerts.filter((a) => !a.read);
+
+  // Helper to dynamically adapt currency symbols in static or generated alert strings
+  const formatAlertText = (text: string) => {
+    if (!currency || currency === "₹") return text;
+    return text.replace(/₹/g, currency);
+  };
 
   return (
     <>
@@ -38,7 +46,7 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
               <div className="text-xs sm:text-sm">
                 <span className="font-bold text-rose-900">Budget Warning:</span>{" "}
                 <span className="font-medium text-rose-800">
-                  {criticalAlerts[0].title} — {criticalAlerts[0].message}
+                  {criticalAlerts[0].title} — {formatAlertText(criticalAlerts[0].message)}
                 </span>
               </div>
             </div>
@@ -141,7 +149,7 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
                                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                               )}
                             </div>
-                            <p className="text-xs mt-1 leading-relaxed">{alert.message}</p>
+                            <p className="text-xs mt-1 leading-relaxed">{formatAlertText(alert.message)}</p>
                             <span className="text-[10px] text-slate-400 block mt-2">{alert.timestamp}</span>
                           </div>
                         </div>

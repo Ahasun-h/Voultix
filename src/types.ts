@@ -244,3 +244,24 @@ export interface SystemAuditLog {
   details: string;
   category: "auth" | "api" | "user" | "system";
 }
+
+export interface AdMobConfig {
+  appId: string;
+  bannerAdUnitId: string;
+  interstitialAdUnitId: string;
+  rewardedAdUnitId: string;
+  nativeAdUnitId: string;
+  testMode: boolean;
+  enabled: boolean;
+  autoShowInterstitialAfterScans: boolean;
+}
+
+export interface AdMobStats {
+  impressions: number;
+  clicks: number;
+  estimatedEarnings: number;
+  fillRate: number;
+  ecpm: number;
+  rewardedCompleted: number;
+}
+

@@ -22,6 +22,7 @@ interface AiSpendingDistributionModalProps {
   monthlySalary: number;
   budgetItems: BudgetItem[];
   userTier?: "free" | "pro";
+  initialCategory?: BudgetCategory;
   onApplyDistribution: (newBudgetItems: BudgetItem[]) => Promise<void> | void;
 }
 
@@ -32,17 +33,31 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
   monthlySalary,
   budgetItems,
   userTier = "free",
+  initialCategory,
   onApplyDistribution,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<BudgetCategory>(
-    (budgetItems[0]?.category as BudgetCategory) || "Travel"
+    initialCategory || (budgetItems[0]?.category as BudgetCategory) || "Travel"
   );
 
-  const initialTargetItem = budgetItems.find((b) => b.category === selectedCategory);
+  const initialTargetItem = budgetItems.find((b) => b.category === (initialCategory || selectedCategory));
   const [updatedAmount, setUpdatedAmount] = useState<number>(
     initialTargetItem ? initialTargetItem.estimated : 3500
   );
   const [totalIncome, setTotalIncome] = useState<number>(monthlySalary || 32300);
+
+  // Sync when initialCategory changes or modal opens
+  React.useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+      const item = budgetItems.find((b) => b.category === initialCategory);
+      if (item) {
+        setUpdatedAmount(item.estimated);
+      }
+      setRebalanceResults(null);
+      setApplySuccess(false);
+    }
+  }, [initialCategory, isOpen]);
 
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [rebalanceResults, setRebalanceResults] = useState<RebalanceCategoryResult[] | null>(null);
