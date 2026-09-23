@@ -25,6 +25,7 @@ import { BiometricAuthModal } from "./components/BiometricAuthModal";
 import { RealTimeAlertsBanner } from "./components/RealTimeAlertsBanner";
 import { FinancialHealthScore } from "./components/FinancialHealthScore";
 import { SalaryAllocationRule } from "./components/SalaryAllocationRule";
+import { ExecutiveOverviewHub } from "./components/ExecutiveOverviewHub";
 import { ReceiptScannerOCR } from "./components/ReceiptScannerOCR";
 import { BudgetPlanner } from "./components/BudgetPlanner";
 import { DailyExpensesLog } from "./components/DailyExpensesLog";
@@ -34,7 +35,6 @@ import { InvestmentAdvisor } from "./components/InvestmentAdvisor";
 import { CurrencySetupModal } from "./components/CurrencySetupModal";
 import { AiExpenseAdvisorDrawer } from "./components/AiExpenseAdvisorDrawer";
 import { AdminDashboard } from "./components/AdminDashboard";
-import { AdMobBanner } from "./components/AdMobBanner";
 import { AdMobInterstitialModal } from "./components/AdMobInterstitialModal";
 import { AdMobRewardedAdModal } from "./components/AdMobRewardedAdModal";
 import { triggerInterstitial } from "./services/admob";
@@ -664,47 +664,21 @@ export default function App() {
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
         {/* Tab 1: Overview Dashboard & Financial Health */}
         {activeTab === "overview" && (
-          <div>
-            {/* Health Score & Savings/Debt Ratios */}
-            <FinancialHealthScore
-              metrics={calculatedMetrics}
-              currency={currency}
-              cardCount={cards.length}
-              accountCount={accounts.length}
-              isVaultUnlocked={isVaultUnlocked}
-              onOpenAdvisor={() => setActiveTab("investment")}
-              onOpenCardsAccounts={() => setActiveTab("accounts")}
-            />
-
-            {/* Salary 35/25/15/15/10 Allocation Rule */}
-            <SalaryAllocationRule
-              currentSalary={userProfile.monthlySalary}
-              currency={currency}
-              budgetItems={budgetItems}
-              isVaultUnlocked={isVaultUnlocked}
-            />
-
-            {/* Visual Analytics Quick View */}
-            <VisualAnalytics
-              budgetItems={budgetItems}
-              expenses={expenses}
-              currency={currency}
-              isVaultUnlocked={isVaultUnlocked}
-              monthlySalary={userProfile.monthlySalary}
-              userTier={userProfile.subscriptionTier || "free"}
-              onApplyDistribution={handleApplyRebalancedDistribution}
-              onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
-            />
-
-            {/* Shortcut: Quick Receipt Scanner */}
-            <div className="mb-6">
-              <ReceiptScannerOCR
-                currency={currency}
-                onAddExpense={handleAddExpense}
-                categories={DEFAULT_CATEGORIES}
-              />
-            </div>
-          </div>
+          <ExecutiveOverviewHub
+            userProfile={userProfile}
+            metrics={calculatedMetrics}
+            budgetItems={budgetItems}
+            expenses={expenses}
+            cards={cards}
+            accounts={accounts}
+            currency={currency}
+            isVaultUnlocked={isVaultUnlocked}
+            onOpenAdvisor={() => setShowAiAdvisorDrawer(true)}
+            onOpenCardsAccounts={() => setActiveTab("accounts")}
+            onNavigateToTab={(tab) => setActiveTab(tab)}
+            onAddManualExpense={handleAddExpense}
+            categories={DEFAULT_CATEGORIES}
+          />
         )}
 
         {/* Tab 2: Dedicated Receipt OCR Scanner */}
@@ -814,11 +788,7 @@ export default function App() {
       </main>
 
       {/* Floating Action Launcher for AI Expense & Investment Advisor */}
-      <div
-        className={`fixed right-6 z-40 flex flex-col items-end gap-2 transition-all duration-300 ${
-          (userProfile.subscriptionTier || "free") === "free" ? "bottom-20" : "bottom-6"
-        }`}
-      >
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
         <button
           type="button"
           id="floating-ai-guide-btn"
@@ -849,14 +819,6 @@ export default function App() {
           setShowAiAdvisorDrawer(false);
           setShowSubscriptionModal(true);
         }}
-      />
-
-      {/* AdMob Bottom Sticky Banner (Shown for Free Users; Ad-Free for Pro) */}
-      <AdMobBanner
-        userTier={userProfile.subscriptionTier || "free"}
-        onUpgradeClick={() => setShowSubscriptionModal(true)}
-        format="banner"
-        className="sticky bottom-0 z-30 shadow-lg border-t border-slate-200"
       />
 
       {/* AdMob Full-Screen Interstitial Ad Modal */}

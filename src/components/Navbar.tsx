@@ -158,7 +158,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 id="currency-pill-btn"
                 onClick={onOpenCurrencyModal}
-                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 transition-all active:scale-95"
+                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2.5 py-1.5 transition-all active:scale-95 cursor-pointer"
                 title="Change Active Currency"
               >
                 <span className="text-emerald-700 font-extrabold font-display">{currency}</span>
@@ -172,7 +172,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 id="ai-guide-navbar-btn"
                 onClick={onOpenAiAdvisor}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs cursor-pointer"
                 title="Open AI Expense & Investment Advisor"
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
@@ -185,7 +185,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               id="vault-lock-toggle-btn"
               onClick={onToggleVaultLock}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 border ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 border cursor-pointer ${
                 isVaultUnlocked
                   ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
                   : "bg-slate-900 hover:bg-slate-800 text-white border-slate-800"
@@ -214,7 +214,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               id="realtime-alerts-bell-btn"
               onClick={onOpenAlerts}
-              className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+              className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               title={`${unreadAlertsCount} Unread Budget Alerts`}
             >
               <Bell className="w-4 h-4" />
@@ -403,10 +403,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="button"
                     id="open-auth-modal-btn"
                     onClick={onOpenAuthModal}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 whitespace-nowrap cursor-pointer"
                   >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Login / Register</span>
+                    <LogIn className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Login / Register</span>
+                    <span className="sm:hidden">Login</span>
                   </button>
                 </div>
               )}
@@ -432,7 +433,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={tab.id}
                 id={`nav-tab-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all duration-200 ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all duration-200 cursor-pointer ${
                   isActive
                     ? "bg-emerald-600 text-white shadow-xs font-bold"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/90 font-medium"
