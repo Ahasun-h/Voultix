@@ -11,14 +11,17 @@ import {
   PieChart,
   ArrowRight,
   Lightbulb,
+  AlertCircle,
+  X,
 } from "lucide-react";
-import { RiskProfile, InvestmentGoal, InvestmentAdviceResponse, FinancialHealthMetrics } from "../types";
+import { RiskProfile, InvestmentGoal, InvestmentAdviceResponse, FinancialHealthMetrics, BudgetItem } from "../types";
 import { formatCurrency } from "../utils/finance";
 
 interface InvestmentAdvisorProps {
   metrics: FinancialHealthMetrics;
   currency: string;
   isVaultUnlocked: boolean;
+  budgetItems: BudgetItem[];
 }
 
 interface AdviceViewData {
@@ -39,39 +42,18 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
   metrics,
   currency,
   isVaultUnlocked,
+  budgetItems,
 }) => {
   // User risk profile & goal inputs
   const [riskProfile, setRiskProfile] = useState<RiskProfile>("Moderate");
   const [primaryGoal, setPrimaryGoal] = useState<InvestmentGoal>("Wealth Accumulation");
   const [timeHorizonYears, setTimeHorizonYears] = useState<number>(5);
-  const [monthlyInvestableAmount, setMonthlyInvestableAmount] = useState<number>(metrics.monthlySavings || 7500);
+  const [monthlyInvestableAmount, setMonthlyInvestableAmount] = useState<number>(metrics.monthlySavings || 0);
 
   // AI Advice State
   const [loadingAdvice, setLoadingAdvice] = useState<boolean>(false);
-  const [adviceData, setAdviceData] = useState<AdviceViewData | null>({
-    riskProfile: "Moderate",
-    recommendedAllocation: [
-      { assetClass: "Nifty 50 / Large Cap Index Funds", percentage: 45, recommendedSipAmount: 3375 },
-      { assetClass: "Flexi-Cap / Active Equity Mutual Funds", percentage: 25, recommendedSipAmount: 1875 },
-      { assetClass: "Government Debt / High Yield Fixed Deposits", percentage: 20, recommendedSipAmount: 1500 },
-      { assetClass: "Sovereign Gold Bonds (SGB) / Gold ETFs", percentage: 10, recommendedSipAmount: 750 },
-    ],
-    strategyOverview:
-      "For a Moderate risk profile with a 5-year Wealth Accumulation horizon, prioritize low-cost passive index funds combined with flexi-cap equity to beat inflation, while anchoring with high-grade debt and gold for downside protection.",
-    actionableSteps: [
-      "Set up automatic SIP deductions right after salary credit on the 1st of every month.",
-      "Rebalance portfolio semi-annually if equity outperforms debt by more than 10%.",
-      "Keep 3 months of emergency expenses in a liquid fund before deploying lump sums.",
-    ],
-    projectedGrowth: {
-      estimatedAnnualReturn: 11.5,
-      projectedValue3Years: 320000,
-      projectedValue5Years: 615000,
-      projectedValue10Years: 1680000,
-    },
-    riskWarning:
-      "Equity mutual funds are subject to market risks. Maintain your emergency buffer before allocating toward mid-cap or sectoral funds.",
-  });
+  const [adviceData, setAdviceData] = useState<AdviceViewData | null>(null);
+  const [adviceError, setAdviceError] = useState<string | null>(null);
 
   // Interactive AI Q&A Chat State
   const [chatMessages, setChatMessages] = useState<
@@ -89,20 +71,27 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
   // Request fresh AI advice from server
   const fetchAiAdvice = async () => {
     setLoadingAdvice(true);
+    setAdviceError(null);
     try {
       const response = await fetch("/api/investment-advice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          monthlyIncome: metrics.monthlyIncome || 0,
+          monthlyExpenses: metrics.monthlyExpenses || 0,
+          monthlySavings: monthlyInvestableAmount,
+          totalDebt: metrics.totalDebtPayments || 0,
           riskProfile,
-          primaryGoal,
-          timeHorizonYears,
-          monthlyInvestableAmount,
-          currentSavingsRatio: metrics.savingsRatio,
-          debtToIncomeRatio: metrics.debtToIncomeRatio,
-          emergencyRunwayMonths: metrics.emergencyFundRunwayMonths,
+          goals: [primaryGoal],
+          timeHorizon: `${timeHorizonYears} years`,
+          existingInvestments: metrics.totalBankBalances || 0,
         }),
       });
+
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || `Server error (${response.status})`);
+      }
 
       const res = await response.json();
       setLoadingAdvice(false);
@@ -115,6 +104,15 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
           percentage: Number(a.percentage) || 25,
           recommendedSipAmount: Number(a.recommendedMonthlyAmount || a.recommendedSipAmount) || Math.round((monthlyInvestableAmount * (a.percentage || 25)) / 100),
         }));
+
+        // Prefer server-projected compounding values; fall back to the simple formula
+        const serverGrowth: { year: number; estimatedTotalValue: number }[] = Array.isArray(d.projectedGrowth)
+          ? d.projectedGrowth
+          : [];
+        const serverValueAt = (year: number) => {
+          const hit = serverGrowth.find((g) => Number(g.year) === year);
+          return hit ? Number(hit.estimatedTotalValue) : 0;
+        };
 
         setAdviceData({
           riskProfile,
@@ -131,16 +129,23 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
           ],
           projectedGrowth: {
             estimatedAnnualReturn: 12.0,
-            projectedValue3Years: Math.round(monthlyInvestableAmount * 36 * 1.18),
-            projectedValue5Years: Math.round(monthlyInvestableAmount * 60 * 1.35),
-            projectedValue10Years: Math.round(monthlyInvestableAmount * 120 * 1.85),
+            projectedValue3Years: serverValueAt(3) || Math.round(monthlyInvestableAmount * 36 * 1.18),
+            projectedValue5Years: serverValueAt(5) || Math.round(monthlyInvestableAmount * 60 * 1.35),
+            projectedValue10Years: serverValueAt(10) || Math.round(monthlyInvestableAmount * 120 * 1.85),
           },
           riskWarning: d.riskAnalysis || d.riskWarning || "All equity investments are subject to market volatility. Review allocation annually.",
         });
+      } else {
+        setAdviceError(res?.error || "The AI advisor could not generate advice right now. Please try again.");
       }
-    } catch (err) {
-      console.warn("Error getting AI investment advice, keeping current plan:", err);
+    } catch (err: any) {
+      console.warn("Error getting AI investment advice:", err);
       setLoadingAdvice(false);
+      setAdviceError(
+        err?.message
+          ? `Could not reach the AI advisor: ${err.message}`
+          : "Could not reach the AI advisor. Please check your connection and try again."
+      );
     }
   };
 
@@ -171,11 +176,11 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
             monthlySalary: metrics.monthlyIncome,
             totalExpenses: metrics.monthlyExpenses,
             monthlySavings: metrics.monthlySavings,
-            budgetItems: [
-              { category: "Travel", estimated: 3500, actual: 1600 },
-              { category: "Shopping", estimated: 4500, actual: 4800 },
-              { category: "Food & Groceries", estimated: 6500, actual: 5900 },
-            ],
+            budgetItems: budgetItems.map((b) => ({
+              category: b.category,
+              estimated: b.estimated,
+              actual: b.actual,
+            })),
           },
           financialContext: {
             currency,
@@ -225,10 +230,10 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-bold font-display text-slate-900 tracking-tight">
-                AI Investment Advice & Portfolio Allocation
+                Your Investment Plan
               </h2>
-              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 rounded-full">
-                Gemini Financial Intelligence
+              <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-800 rounded-full">
+                AI Powered
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
@@ -325,10 +330,29 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
               />
             </div>
             <span className="text-[10px] text-slate-400 mt-1 block">
-              Calculated 25% salary target: {formatCurrency(7500, currency)}
+              Calculated 25% salary target: {formatCurrency(Math.round(metrics.monthlyIncome * 0.25), currency)}
             </span>
           </div>
         </div>
+
+        {/* AI Advice Error Banner */}
+        {adviceError && (
+          <div className="mt-6 p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-bold text-sm text-rose-950">AI Advice Unavailable</h4>
+              <p className="text-xs text-rose-800 mt-1 leading-relaxed">{adviceError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdviceError(null)}
+              className="ml-auto text-rose-400 hover:text-rose-600 transition-colors cursor-pointer"
+              title="Dismiss"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* AI Recommendations Output Display */}
         {adviceData && (
@@ -448,6 +472,18 @@ export const InvestmentAdvisor: React.FC<InvestmentAdvisorProps> = ({
                 <p className="leading-relaxed">{adviceData.riskWarning}</p>
               </div>
             </div>
+          </div>
+        )}
+
+        {!adviceData && !loadingAdvice && (
+          <div className="mt-8 p-10 text-center bg-slate-50/70 border border-dashed border-slate-200 rounded-3xl">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-slate-800">No Investment Plan Generated Yet</h4>
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              Configure your risk profile, financial goal, and monthly investable amount above, then click &quot;Re-Calculate AI Advice&quot; to generate your personalized portfolio allocation.
+            </p>
           </div>
         )}
       </div>

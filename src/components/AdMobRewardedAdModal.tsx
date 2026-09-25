@@ -66,7 +66,7 @@ export const AdMobRewardedAdModal: React.FC = () => {
     >
       <div
         id="admob-rewarded-card"
-        className="w-full max-w-md rounded-3xl bg-linear-to-b from-slate-900 via-indigo-950 to-slate-950 text-white shadow-2xl border border-indigo-500/40 overflow-hidden relative flex flex-col justify-between"
+        className="w-full max-w-md rounded-3xl bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 text-white shadow-2xl border border-indigo-500/40 overflow-hidden relative flex flex-col justify-between"
         style={{ minHeight: "500px" }}
       >
         {/* Top Header */}

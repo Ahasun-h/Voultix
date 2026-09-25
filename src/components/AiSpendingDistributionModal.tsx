@@ -44,7 +44,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
   const [updatedAmount, setUpdatedAmount] = useState<number>(
     initialTargetItem ? initialTargetItem.estimated : 3500
   );
-  const [totalIncome, setTotalIncome] = useState<number>(monthlySalary || 32300);
+  const [totalIncome, setTotalIncome] = useState<number>(monthlySalary || 0);
 
   // Sync when initialCategory changes or modal opens
   React.useEffect(() => {
@@ -209,7 +209,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs">
       <div className="bg-white rounded-3xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden relative max-h-[90dvh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Top Header */}
-        <div className="bg-linear-to-r from-emerald-900 via-teal-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
+        <div className="bg-gradient-to-r from-emerald-900 via-teal-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
@@ -333,7 +333,7 @@ export const AiSpendingDistributionModal: React.FC<AiSpendingDistributionModalPr
           {rebalanceResults && (
             <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
               {/* AI Strategy Summary Banner */}
-              <div className="p-4 rounded-2xl bg-linear-to-r from-emerald-50 to-teal-50 border border-emerald-200 text-xs">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 text-xs">
                 <div className="flex items-center gap-2 mb-1.5">
                   <span className="p-1 bg-emerald-600 text-white rounded-md">
                     <Sparkles className="w-3.5 h-3.5" />

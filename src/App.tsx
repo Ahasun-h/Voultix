@@ -1,17 +1,8 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
-  INITIAL_USER_PROFILE,
-  INITIAL_BUDGET_ITEMS,
-  INITIAL_EXPENSES,
-  INITIAL_CARDS,
-  INITIAL_ACCOUNTS,
-  INITIAL_ALERTS,
-  DEFAULT_FINANCIAL_HEALTH,
+  EMPTY_USER_PROFILE,
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
-  INITIAL_INCOMES,
-  INITIAL_LOANS,
-  INITIAL_MONEY_LENT,
 } from "./data/initialData";
 import {
   UserProfile,
@@ -122,6 +113,20 @@ import {
   Compass,
 } from "lucide-react";
 
+const TAB_IDS = [
+  "overview",
+  "income",
+  "loans",
+  "ai_guide",
+  "ocr_scanner",
+  "budget_planner",
+  "daily_expenses",
+  "analytics",
+  "accounts",
+  "investment",
+] as const;
+type TabId = (typeof TAB_IDS)[number];
+
 export default function App() {
   // Routing State: "landing" (Root /), "app" (/app, /dashboard or #app), "admin" (/admin or #admin)
   const [currentRoute, setCurrentRoute] = useState<"landing" | "app" | "admin">(() => {
@@ -189,7 +194,7 @@ export default function App() {
   };
 
   // App Core State
-  const [userProfile, setUserProfile] = useState<UserProfile>(INITIAL_USER_PROFILE);
+  const [userProfile, setUserProfile] = useState<UserProfile>(EMPTY_USER_PROFILE);
   const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(true); // Unlocked by default, with 1-click lock
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false); // Biometric modal
   const [currentUser, setCurrentUser] = useState<any>(null); // Firebase auth user
@@ -204,57 +209,86 @@ export default function App() {
   });
   const [showCurrencyModal, setShowCurrencyModal] = useState<boolean>(false); // Currency setup modal
   const [showAiAdvisorDrawer, setShowAiAdvisorDrawer] = useState<boolean>(false);
+  const [aiAdvisorInitialPrompt, setAiAdvisorInitialPrompt] = useState<string | undefined>(undefined);
   const [showResetDataModal, setShowResetDataModal] = useState<boolean>(false); // Clear All User Data confirmation modal
-  const [activeTab, setActiveTab] = useState<string>("overview");
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    try {
+      const tab = new URLSearchParams(window.location.hash.slice(1)).get("tab");
+      return TAB_IDS.includes(tab as TabId) ? (tab as TabId) : "overview";
+    } catch {
+      return "overview";
+    }
+  });
   const [firebaseUserId, setFirebaseUserId] = useState<string>("user-1");
   const [firebaseConnected, setFirebaseConnected] = useState<boolean>(false);
 
-  // Financial Data State (with localStorage persistence)
+  // Sync the active dashboard tab to the URL so refresh/deep-links restore the view.
+  const changeTab = (tab: string) => {
+    setActiveTab(tab);
+    try {
+      window.history.replaceState(null, "", `#tab=${tab}`);
+    } catch {
+      /* noop */
+    }
+  };
+
+  // Open the AI advisor drawer, optionally auto-sending a first prompt.
+  const openAiAdvisorDrawer = (initialPrompt?: string) => {
+    setAiAdvisorInitialPrompt(initialPrompt);
+    setShowAiAdvisorDrawer(true);
+  };
+
+  // Financial Data State (with localStorage persistence) — starts completely empty
   const [budgetItems, setBudgetItems] = useState<BudgetItem[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_budget_items");
-      return cached ? JSON.parse(cached) : INITIAL_BUDGET_ITEMS;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_BUDGET_ITEMS;
+      return [];
     }
   });
 
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_expenses");
-      return cached ? JSON.parse(cached) : INITIAL_EXPENSES;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_EXPENSES;
+      return [];
     }
   });
 
   const [cards, setCards] = useState<PaymentCard[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_cards");
-      return cached ? JSON.parse(cached) : INITIAL_CARDS;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_CARDS;
+      return [];
     }
   });
 
   const [accounts, setAccounts] = useState<BankAccount[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_accounts");
-      return cached ? JSON.parse(cached) : INITIAL_ACCOUNTS;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_ACCOUNTS;
+      return [];
     }
   });
 
-  const [alerts, setAlerts] = useState<BudgetAlert[]>(INITIAL_ALERTS);
+  const [alerts, setAlerts] = useState<BudgetAlert[]>([]);
 
   // Multi-source Life Incomes State
   const [incomes, setIncomes] = useState<IncomeRecord[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_incomes");
-      return cached ? JSON.parse(cached) : INITIAL_INCOMES;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_INCOMES;
+      return [];
     }
   });
 
@@ -262,9 +296,10 @@ export default function App() {
   const [bankLoans, setBankLoans] = useState<BankLoan[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_bank_loans");
-      return cached ? JSON.parse(cached) : INITIAL_LOANS;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_LOANS;
+      return [];
     }
   });
 
@@ -272,9 +307,10 @@ export default function App() {
   const [moneyLent, setMoneyLent] = useState<MoneyLentRecord[]>(() => {
     try {
       const cached = localStorage.getItem("voultix_money_lent");
-      return cached ? JSON.parse(cached) : INITIAL_MONEY_LENT;
+      if (cached !== null) return JSON.parse(cached);
+      return [];
     } catch {
-      return INITIAL_MONEY_LENT;
+      return [];
     }
   });
 
@@ -283,7 +319,13 @@ export default function App() {
   const [showMobileMoreSheet, setShowMobileMoreSheet] = useState<boolean>(false);
   const [showMonthEndSweepModal, setShowMonthEndSweepModal] = useState<boolean>(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
-  const [showPushPromptBanner, setShowPushPromptBanner] = useState<boolean>(true);
+  const [showPushPromptBanner, setShowPushPromptBanner] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("voultix_push_prompt_dismissed") !== "1";
+    } catch {
+      return true;
+    }
+  });
 
   // Initialize push notification permission status
   useEffect(() => {
@@ -304,6 +346,15 @@ export default function App() {
       }
     } catch (e) {
       console.warn("Could not request push permission:", e);
+    }
+  };
+
+  const handleDismissPushPrompt = () => {
+    setShowPushPromptBanner(false);
+    try {
+      localStorage.setItem("voultix_push_prompt_dismissed", "1");
+    } catch {
+      /* noop */
     }
   };
 
@@ -418,6 +469,18 @@ export default function App() {
     }
   };
 
+  // Handler: Apply AI Guide blueprint allocation rule to budget estimates
+  const handleApplyBlueprintToBudget = async (newItems: BudgetItem[]) => {
+    setBudgetItems(newItems);
+    try {
+      for (const item of newItems) {
+        await saveBudgetItemToFirestore(firebaseUserId, item);
+      }
+    } catch (e) {
+      console.warn("Could not save blueprint budget items to Firestore:", e);
+    }
+  };
+
   // Initialize Firebase Authentication, Service Worker Push, and Firestore Listeners
   useEffect(() => {
     let unsubs: (() => void)[] = [];
@@ -462,23 +525,21 @@ export default function App() {
               setShowCurrencyModal(false);
             }
           } else {
-            // First time: initialize user profile in Firestore
+            // First time: initialize user profile in Firestore (empty, no demo salary)
             saveUserProfileToFirestore(uid, {
-              ...INITIAL_USER_PROFILE,
+              ...EMPTY_USER_PROFILE,
               id: uid,
             });
           }
         });
         unsubs.push(unsubUser);
 
-        const isDataSeeded = localStorage.getItem("voultix_seeded_initial_data") === "true";
-
         // 2. Subscribe to Budgets
         const unsubBudgets = subscribeBudgets(uid, (remoteBudgets) => {
           if (remoteBudgets && remoteBudgets.length > 0) {
             setBudgetItems(remoteBudgets);
-          } else if (!isDataSeeded) {
-            INITIAL_BUDGET_ITEMS.forEach((b) => saveBudgetItemToFirestore(uid, b));
+          } else {
+            setBudgetItems([]);
           }
         });
         unsubs.push(unsubBudgets);
@@ -487,8 +548,6 @@ export default function App() {
         const unsubExpenses = subscribeExpenses(uid, (remoteExpenses) => {
           if (remoteExpenses && remoteExpenses.length > 0) {
             setExpenses(remoteExpenses);
-          } else if (!isDataSeeded) {
-            INITIAL_EXPENSES.forEach((e) => saveExpenseToFirestore(uid, e));
           } else {
             setExpenses([]);
           }
@@ -499,8 +558,6 @@ export default function App() {
         const unsubCards = subscribeCards(uid, (remoteCards) => {
           if (remoteCards && remoteCards.length > 0) {
             setCards(remoteCards);
-          } else if (!isDataSeeded) {
-            INITIAL_CARDS.forEach((c) => saveCardToFirestore(uid, c));
           } else {
             setCards([]);
           }
@@ -511,8 +568,6 @@ export default function App() {
         const unsubAccounts = subscribeAccounts(uid, (remoteAccounts) => {
           if (remoteAccounts && remoteAccounts.length > 0) {
             setAccounts(remoteAccounts);
-          } else if (!isDataSeeded) {
-            INITIAL_ACCOUNTS.forEach((a) => saveAccountToFirestore(uid, a));
           } else {
             setAccounts([]);
           }
@@ -523,8 +578,6 @@ export default function App() {
         const unsubIncomes = subscribeIncomes(uid, (remoteIncomes) => {
           if (remoteIncomes && remoteIncomes.length > 0) {
             setIncomes(remoteIncomes);
-          } else if (!isDataSeeded) {
-            INITIAL_INCOMES.forEach((inc) => saveIncomeToFirestore(uid, inc));
           } else {
             setIncomes([]);
           }
@@ -535,8 +588,6 @@ export default function App() {
         const unsubLoans = subscribeLoans(uid, (remoteLoans) => {
           if (remoteLoans && remoteLoans.length > 0) {
             setBankLoans(remoteLoans);
-          } else if (!isDataSeeded) {
-            INITIAL_LOANS.forEach((l) => saveLoanToFirestore(uid, l));
           } else {
             setBankLoans([]);
           }
@@ -547,15 +598,11 @@ export default function App() {
         const unsubMoneyLent = subscribeMoneyLent(uid, (remoteLent) => {
           if (remoteLent && remoteLent.length > 0) {
             setMoneyLent(remoteLent);
-          } else if (!isDataSeeded) {
-            INITIAL_MONEY_LENT.forEach((m) => saveMoneyLentToFirestore(uid, m));
           } else {
             setMoneyLent([]);
           }
         });
         unsubs.push(unsubMoneyLent);
-
-        localStorage.setItem("voultix_seeded_initial_data", "true");
       } catch (err) {
         console.warn("Firebase initialization warning (using local fallback state):", err);
       }
@@ -572,6 +619,11 @@ export default function App() {
   const totalAccountBalances = useMemo(
     () => accounts.reduce((sum, a) => sum + a.balance, 0),
     [accounts]
+  );
+  // Expense categories currently defined by the user in the Budget Planner (deduped, order preserved)
+  const budgetCategories = useMemo(
+    () => Array.from(new Set(budgetItems.map((b) => b.category))),
+    [budgetItems]
   );
   const totalDebtBalance = useMemo(
     () => cards.filter((c) => c.cardType === "Credit" || c.type === "credit").reduce((sum, c) => sum + c.currentBalance, 0),
@@ -622,9 +674,10 @@ export default function App() {
     setBankLoans([]);
     setMoneyLent([]);
     setAlerts([]);
-    setBudgetItems((prev) => prev.map((item) => ({ ...item, actual: 0 })));
+    setBudgetItems([]);
+    setUserProfile(EMPTY_USER_PROFILE);
 
-    localStorage.setItem("voultix_seeded_initial_data", "true");
+    localStorage.setItem("voultix_data_cleared", "true");
     localStorage.setItem("voultix_expenses", JSON.stringify([]));
     localStorage.setItem("voultix_incomes", JSON.stringify([]));
     localStorage.setItem("voultix_cards", JSON.stringify([]));
@@ -632,13 +685,16 @@ export default function App() {
     localStorage.setItem("voultix_bank_loans", JSON.stringify([]));
     localStorage.setItem("voultix_money_lent", JSON.stringify([]));
     localStorage.setItem("voultix_ocr_drafts", JSON.stringify([]));
-    localStorage.setItem(
-      "voultix_budget_items",
-      JSON.stringify(budgetItems.map((b) => ({ ...b, actual: 0 })))
-    );
+    localStorage.setItem("voultix_budget_items", JSON.stringify([]));
+    try {
+      const rawProf = localStorage.getItem("voultix_user_profile");
+      const prof = rawProf ? JSON.parse(rawProf) : {};
+      localStorage.setItem("voultix_user_profile", JSON.stringify({ ...prof, monthlySalary: 0 }));
+    } catch {}
 
     if (firebaseUserId) {
       clearAllUserFirestoreData(firebaseUserId).catch(console.warn);
+      saveUserProfileToFirestore(firebaseUserId, { monthlySalary: 0 }).catch(console.warn);
     }
 
     setShowResetDataModal(false);
@@ -1050,24 +1106,78 @@ export default function App() {
       console.warn("Firebase income add error:", e)
     );
 
-    // If creditAccountId specified or destinationAccountId set, deposit money into bank account
+    // If creditAccountId specified or destinationAccountId set, deposit money into account or card
     const targetAccountId = creditAccountId || newIncome.destinationAccountId;
     if (targetAccountId) {
-      setAccounts((prev) =>
-        prev.map((acc) => {
-          if (acc.id === targetAccountId) {
-            const updated = { ...acc, balance: acc.balance + newIncome.amount };
-            saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
-            return updated;
-          }
-          return acc;
-        })
-      );
+      const targetCard = cards.find((c) => c.id === targetAccountId);
+      if (targetCard) {
+        // Crediting a card: debit cards gain balance, credit cards reduce outstanding dues
+        setCards((prev) =>
+          prev.map((card) => {
+            if (card.id === targetAccountId) {
+              const updated = {
+                ...card,
+                currentBalance:
+                  card.cardType === "Credit"
+                    ? Math.max(0, card.currentBalance - newIncome.amount)
+                    : card.currentBalance + newIncome.amount,
+              };
+              saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return card;
+          })
+        );
+      } else {
+        setAccounts((prev) =>
+          prev.map((acc) => {
+            if (acc.id === targetAccountId) {
+              const updated = { ...acc, balance: acc.balance + newIncome.amount };
+              saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return acc;
+          })
+        );
+      }
     }
 
     triggerPushNotification({
       title: "Income Stream Logged 💵",
       body: `${formatCurrency(newIncome.amount, currency)} added from ${newIncome.sourceName}.`,
+      category: "salary",
+    });
+  };
+
+  // Handler: Receive an existing income stream again (credits account, logs a dated income record)
+  const handleReceiveIncomeAgain = (income: IncomeRecord, amount: number, targetAccountId: string) => {
+    const today = new Date().toISOString().split("T")[0];
+    const receivedRecord: IncomeRecord = {
+      ...income,
+      id: `inc-${Date.now()}`,
+      amount,
+      date: today,
+      receivedDate: today,
+    };
+    setIncomes((prev) => [receivedRecord, ...prev]);
+    saveIncomeToFirestore(firebaseUserId, receivedRecord).catch((e) =>
+      console.warn("Firebase income add error:", e)
+    );
+
+    setAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id === targetAccountId) {
+          const updated = { ...acc, balance: acc.balance + amount };
+          saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return acc;
+      })
+    );
+
+    triggerPushNotification({
+      title: "Income Received 💰",
+      body: `${formatCurrency(amount, currency)} from ${income.sourceName} credited to your account.`,
       category: "salary",
     });
   };
@@ -1362,7 +1472,7 @@ export default function App() {
         currency={currency}
         onChangeCurrency={handleConfirmCurrency}
         onOpenCurrencyModal={() => setShowCurrencyModal(true)}
-        onOpenAiAdvisor={() => setShowAiAdvisorDrawer(true)}
+        onOpenAiAdvisor={() => openAiAdvisorDrawer()}
         onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
         onOpenPushNotifications={() => setShowPushNotificationModal(true)}
         onOpenAuthModal={() => setShowLoginRegisterModal(true)}
@@ -1375,9 +1485,9 @@ export default function App() {
         onOpenAlerts={() => setShowAlertsDrawer(true)}
         cardCount={cards.length}
         accountCount={accounts.length}
-        totalLiquidNetWorth={(accounts.reduce((s, a) => s + a.balance, 0) + moneyLent.filter(m => m.status !== "Settled").reduce((s, m) => s + m.remainingBalance, 0)) - (cards.filter(c => c.cardType === "Credit" || c.type === "credit").reduce((s, c) => s + c.currentBalance, 0) + bankLoans.filter(l => l.status === "Active").reduce((s, l) => s + l.outstandingBalance, 0))}
+        availableBalance={totalAccountBalances}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={changeTab}
         onResetData={() => setShowResetDataModal(true)}
       />
 
@@ -1389,7 +1499,7 @@ export default function App() {
         onDismissAlert={handleDismissAlert}
         onMarkAllAsRead={handleMarkAllAlertsRead}
         onNavigateToBudget={() => {
-          setActiveTab("budget_planner");
+          changeTab("budget_planner");
           setShowAlertsDrawer(false);
         }}
         onOpenPushManager={() => {
@@ -1399,18 +1509,33 @@ export default function App() {
         currency={currency}
       />
 
-      {/* Proactive Web Push Notification Permission Prompt Banner */}
-      {showPushPromptBanner && pushPermission === "default" && (
+      {/* Single system notice slot: vault lock takes priority over the push prompt */}
+      {!isVaultUnlocked ? (
+        <div className="bg-slate-950/90 text-white backdrop-blur-md py-2.5 px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
+          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
+            <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              <strong>Balances are hidden.</strong> Sensitive amounts are masked with ••••.
+            </span>
+            <button
+              onClick={() => setShowAuthModal(true)}
+              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-bold"
+            >
+              Verify to unmask
+            </button>
+          </div>
+        </div>
+      ) : showPushPromptBanner && pushPermission === "default" ? (
         <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-4 py-2.5 text-xs border-b border-indigo-500/30 shadow-sm animate-fadeIn">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                <BellRing className="w-3.5 h-3.5 animate-pulse" />
+                <BellRing className="w-3.5 h-3.5" />
               </div>
               <div className="text-xs">
-                <span className="font-bold text-white">Enable Real-Time Web Push Notifications:</span>
+                <span className="font-bold text-white">Get push alerts:</span>
                 <span className="text-slate-300 ml-1.5 hidden md:inline">
-                  Get instant lock-screen & desktop OS alerts for budget limits, salary deposits, and loan repayments on this device.
+                  Budget limits, salary deposits and loan reminders on this device.
                 </span>
               </div>
             </div>
@@ -1422,12 +1547,12 @@ export default function App() {
                 className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Enable Push Notifications</span>
+                <span>Enable</span>
               </button>
               <button
                 type="button"
                 id="banner-dismiss-push-btn"
-                onClick={() => setShowPushPromptBanner(false)}
+                onClick={handleDismissPushPrompt}
                 className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
                 title="Dismiss"
               >
@@ -1436,25 +1561,7 @@ export default function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Vault Locked Notice if locked */}
-      {!isVaultUnlocked && (
-        <div className="bg-slate-950/90 text-white backdrop-blur-md py-2.5 px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
-          <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
-            <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>
-              <strong>Biometric Privacy Shield Active:</strong> Balances and sensitive transactions are masked with ••••.
-            </span>
-            <button
-              onClick={() => setShowAuthModal(true)}
-              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-bold"
-            >
-              Verify Face or Touch ID to Unmask
-            </button>
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-28 md:pb-8">
@@ -1472,12 +1579,12 @@ export default function App() {
             moneyLent={moneyLent}
             currency={currency}
             isVaultUnlocked={isVaultUnlocked}
-            onOpenAdvisor={() => setShowAiAdvisorDrawer(true)}
-            onOpenCardsAccounts={() => setActiveTab("accounts")}
-            onNavigateToTab={(tab) => setActiveTab(tab)}
+            onOpenAdvisor={() => openAiAdvisorDrawer()}
+            onOpenCardsAccounts={() => changeTab("accounts")}
+            onNavigateToTab={(tab) => changeTab(tab)}
             onAddManualExpense={handleAddExpense}
             onAddIncome={handleAddIncome}
-            categories={DEFAULT_CATEGORIES}
+            categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
           />
         )}
 
@@ -1490,6 +1597,7 @@ export default function App() {
             isVaultUnlocked={isVaultUnlocked}
             onAddIncome={handleAddIncome}
             onDeleteIncome={handleDeleteIncome}
+            onReceiveIncomeAgain={handleReceiveIncomeAgain}
           />
         )}
 
@@ -1524,7 +1632,8 @@ export default function App() {
             cards={cards}
             currency={currency}
             isVaultUnlocked={isVaultUnlocked}
-            onOpenAdvisorDrawer={() => setShowAiAdvisorDrawer(true)}
+            onOpenAdvisorDrawer={(prompt) => openAiAdvisorDrawer(prompt)}
+            onApplyBlueprintToBudget={handleApplyBlueprintToBudget}
           />
         )}
 
@@ -1535,9 +1644,10 @@ export default function App() {
               currency={currency}
               onAddExpense={handleAddExpense}
               onAddIncome={handleAddIncome}
-              categories={DEFAULT_CATEGORIES}
+              categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
               incomeCategories={DEFAULT_INCOME_CATEGORIES}
               bankAccounts={accounts}
+              cards={cards}
             />
 
             {/* Recent Daily Scans Log */}
@@ -1550,8 +1660,8 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onAddIncome={handleAddIncome}
               onDeleteIncome={handleDeleteIncome}
-              onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
-              categories={DEFAULT_CATEGORIES}
+              onOpenOcrScanner={() => changeTab("ocr_scanner")}
+              categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
               bankAccounts={accounts}
               cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
@@ -1597,8 +1707,8 @@ export default function App() {
               onAddManualExpense={handleAddExpense}
               onAddIncome={handleAddIncome}
               onDeleteIncome={handleDeleteIncome}
-              onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
-              categories={DEFAULT_CATEGORIES}
+              onOpenOcrScanner={() => changeTab("ocr_scanner")}
+              categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
               bankAccounts={accounts}
               cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
@@ -1614,10 +1724,10 @@ export default function App() {
               expenses={expenses}
               currency={currency}
               isVaultUnlocked={isVaultUnlocked}
-              monthlySalary={userProfile.monthlySalary}
+              monthlySalary={effectiveMonthlyIncome}
               userTier={userProfile.subscriptionTier || "free"}
               onApplyDistribution={handleApplyRebalancedDistribution}
-              onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
+              onNavigateToBudget={() => changeTab("budget_planner")}
             />
           </div>
         )}
@@ -1645,6 +1755,7 @@ export default function App() {
               metrics={calculatedMetrics}
               currency={currency}
               isVaultUnlocked={isVaultUnlocked}
+              budgetItems={budgetItems}
             />
           </div>
         )}
@@ -1655,14 +1766,11 @@ export default function App() {
         <button
           type="button"
           id="floating-ai-guide-btn"
-          onClick={() => setShowAiAdvisorDrawer(true)}
-          className="group flex items-center gap-2.5 px-4 py-3 rounded-full bg-linear-to-r from-indigo-600 to-indigo-800 text-white shadow-xl hover:shadow-indigo-500/30 hover:scale-105 active:scale-95 transition-all border border-indigo-400/30 font-bold text-xs"
+          onClick={() => openAiAdvisorDrawer()}
+          className="group flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-indigo-600 to-indigo-800 text-white shadow-xl hover:shadow-indigo-500/30 hover:scale-105 active:scale-95 transition-all border border-indigo-400/30 font-bold text-xs"
         >
-          <Sparkles className="w-4 h-4 text-emerald-300 animate-pulse" />
-          <span>AI Financial Guide</span>
-          <span className="bg-white/20 text-white text-[10px] px-2 py-0.5 rounded-full font-mono">
-            Try 11k Tour
-          </span>
+          <Sparkles className="w-4 h-4 text-emerald-300" />
+          <span>Ask AI</span>
         </button>
       </div>
 
@@ -1674,7 +1782,7 @@ export default function App() {
             type="button"
             id="mobile-bottom-tab-overview"
             onClick={() => {
-              setActiveTab("overview");
+              changeTab("overview");
               setShowMobileMoreSheet(false);
             }}
             className={`flex flex-col items-center justify-center py-1 transition-all ${
@@ -1692,7 +1800,7 @@ export default function App() {
             type="button"
             id="mobile-bottom-tab-activity"
             onClick={() => {
-              setActiveTab("daily_expenses");
+              changeTab("daily_expenses");
               setShowMobileMoreSheet(false);
             }}
             className={`flex flex-col items-center justify-center py-1 transition-all ${
@@ -1711,10 +1819,10 @@ export default function App() {
               type="button"
               id="mobile-bottom-tab-scan"
               onClick={() => {
-                setActiveTab("ocr_scanner");
+                changeTab("ocr_scanner");
                 setShowMobileMoreSheet(false);
               }}
-              className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform cursor-pointer"
+              className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform cursor-pointer"
               title="Scan Receipt with Gemini OCR"
             >
               <Camera className="w-6 h-6" />
@@ -1726,7 +1834,7 @@ export default function App() {
             type="button"
             id="mobile-bottom-tab-budget"
             onClick={() => {
-              setActiveTab("budget_planner");
+              changeTab("budget_planner");
               setShowMobileMoreSheet(false);
             }}
             className={`flex flex-col items-center justify-center py-1 transition-all ${
@@ -1771,8 +1879,8 @@ export default function App() {
 
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div>
-                <h3 className="font-extrabold text-base text-slate-900 font-display">Voultix Tools & Services</h3>
-                <p className="text-[11px] text-slate-500">Analytics, Portfolios, AI & Governance</p>
+                <h3 className="font-extrabold text-base text-slate-900 font-display">All Tools</h3>
+                <p className="text-[11px] text-slate-500">Everything else in Voultix</p>
               </div>
               <button
                 type="button"
@@ -1788,7 +1896,7 @@ export default function App() {
                 type="button"
                 id="mobile-drawer-income-btn"
                 onClick={() => {
-                  setActiveTab("income");
+                  changeTab("income");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
@@ -1808,12 +1916,12 @@ export default function App() {
                 type="button"
                 id="mobile-drawer-loans-btn"
                 onClick={() => {
-                  setActiveTab("loans");
+                  changeTab("loans");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                   activeTab === "loans"
-                    ? "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
                     : "bg-slate-50 border-slate-200/80 text-slate-700"
                 }`}
               >
@@ -1828,12 +1936,12 @@ export default function App() {
                 type="button"
                 id="mobile-drawer-ai-guide-btn"
                 onClick={() => {
-                  setActiveTab("ai_guide");
+                  changeTab("ai_guide");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                   activeTab === "ai_guide"
-                    ? "bg-teal-50 border-teal-300 text-teal-900 font-bold"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
                     : "bg-slate-50 border-slate-200/80 text-slate-700"
                 }`}
               >
@@ -1847,7 +1955,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("analytics");
+                  changeTab("analytics");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
@@ -1866,12 +1974,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("accounts");
+                  changeTab("accounts");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                   activeTab === "accounts"
-                    ? "bg-teal-50 border-teal-300 text-teal-900 font-bold"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
                     : "bg-slate-50 border-slate-200/80 text-slate-700"
                 }`}
               >
@@ -1885,12 +1993,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("investment");
+                  changeTab("investment");
                   setShowMobileMoreSheet(false);
                 }}
                 className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                   activeTab === "investment"
-                    ? "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
                     : "bg-slate-50 border-slate-200/80 text-slate-700"
                 }`}
               >
@@ -1905,11 +2013,11 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setShowMobileMoreSheet(false);
-                  setShowAiAdvisorDrawer(true);
+                  openAiAdvisorDrawer();
                 }}
                 className="p-3 rounded-2xl border border-indigo-200/90 bg-indigo-50/80 text-indigo-950 text-left flex flex-col justify-between transition-all"
               >
-                <Sparkles className="w-5 h-5 text-indigo-600 mb-2 animate-pulse" />
+                <Sparkles className="w-5 h-5 text-indigo-600 mb-2" />
                 <div>
                   <div className="text-xs font-bold">AI Copilot Chat</div>
                   <div className="text-[10px] text-indigo-600">Contextual Advice</div>
@@ -1967,7 +2075,7 @@ export default function App() {
                 }}
                 className="text-xs text-slate-500 font-semibold"
               >
-                Landing Page
+                Home Page
               </button>
             </div>
           </div>
@@ -1977,15 +2085,19 @@ export default function App() {
       {/* AI Expense & Investment Advisor Drawer */}
       <AiExpenseAdvisorDrawer
         isOpen={showAiAdvisorDrawer}
-        onClose={() => setShowAiAdvisorDrawer(false)}
+        onClose={() => {
+          setAiAdvisorInitialPrompt(undefined);
+          setShowAiAdvisorDrawer(false);
+        }}
         currency={currency}
-        monthlySalary={userProfile.monthlySalary}
+        monthlySalary={effectiveMonthlyIncome}
         totalExpenses={calculatedMetrics.monthlyExpenses}
         monthlySavings={calculatedMetrics.monthlySavings}
         budgetItems={budgetItems}
         accounts={accounts}
         userId={firebaseUserId}
         userTier={userProfile.subscriptionTier || "free"}
+        initialPrompt={aiAdvisorInitialPrompt}
         onUpgradeClick={() => {
           setShowAiAdvisorDrawer(false);
           setShowSubscriptionModal(true);
@@ -2067,9 +2179,6 @@ export default function App() {
             <p className="text-xs text-slate-600 mt-2 text-center leading-relaxed">
               This will wipe all existing daily expenses, income streams, payment cards, bank accounts, and loans, setting your portfolio to a fresh zero-balance state.
             </p>
-            <div className="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800">
-              💡 <strong>Tester / Fresh Start Mode:</strong> After clearing, you can link brand-new cards and bank accounts with 0 balance, record income (e.g. 60,000 Tk), and plan your monthly budget from scratch.
-            </div>
             <div className="flex items-center gap-3 mt-6">
               <button
                 type="button"
@@ -2100,7 +2209,7 @@ export default function App() {
         onDismissAlert={handleDismissAlert}
         onMarkAllAlertsRead={handleMarkAllAlertsRead}
         onNavigateToTab={(tab) => {
-          setActiveTab(tab);
+          changeTab(tab);
           setShowPushNotificationModal(false);
         }}
       />
@@ -2110,26 +2219,23 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span className="font-semibold text-slate-700">Voultix AI Assistant</span>
+            <span className="font-semibold text-slate-700">Voultix</span>
             <span>•</span>
-            <span>Client-side Vault Encryption & Biometric Guard</span>
+            <span>Your data stays on your device</span>
           </div>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={navigateToAdmin}
               className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-bold transition-colors cursor-pointer"
-              title="Open Enterprise Administration Dashboard (/admin)"
+              title="Open Administration Dashboard (/admin)"
             >
               <Shield className="w-3.5 h-3.5 text-indigo-500" />
               <span>Admin Dashboard</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-600 font-mono">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-mono">
                 /admin
               </span>
             </button>
-            <p className="text-[11px] text-slate-400">
-              OpenAI • Z AI • Google Gemini
-            </p>
           </div>
         </div>
       </footer>

@@ -240,7 +240,7 @@ export const PushNotificationManager: React.FC<PushNotificationManagerProps> = (
             <AlertCircle className="w-3.5 h-3.5" />
             <span>Live Budget Alerts</span>
             {unreadAlertsCount > 0 && (
-              <span className="px-1.5 py-0.2 bg-rose-500 text-white text-[10px] font-bold rounded-full">
+              <span className="px-1.5 py-0.5 bg-rose-500 text-white text-[10px] font-bold rounded-full">
                 {unreadAlertsCount}
               </span>
             )}

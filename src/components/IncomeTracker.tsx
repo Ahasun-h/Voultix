@@ -35,7 +35,7 @@ interface IncomeTrackerProps {
   isVaultUnlocked: boolean;
   onAddIncome: (income: Omit<IncomeRecord, "id">, creditAccountId?: string) => void;
   onDeleteIncome: (incomeId: string) => void;
-  onReceiveIncomeAgain?: (income: IncomeRecord, targetAccountId: string) => void;
+  onReceiveIncomeAgain?: (income: IncomeRecord, amount: number, targetAccountId: string) => void;
 }
 
 const CATEGORY_ICONS: Record<IncomeCategory, React.ComponentType<{ className?: string }>> = {
@@ -79,6 +79,11 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
   const [isRecurring, setIsRecurring] = useState(true);
   const [notes, setNotes] = useState("");
   const [creditAccountNow, setCreditAccountNow] = useState(true);
+
+  // Receive Income Again Modal
+  const [receivingIncome, setReceivingIncome] = useState<IncomeRecord | null>(null);
+  const [receiveAmount, setReceiveAmount] = useState<number | "">("");
+  const [receiveDestAccId, setReceiveDestAccId] = useState<string>(accounts[0]?.id || "");
 
   // Sync destination account if accounts change
   useEffect(() => {
@@ -132,6 +137,15 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
     setShowAddModal(false);
   };
 
+  const handleReceiveAgainSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!receivingIncome || !receiveAmount || Number(receiveAmount) <= 0 || !receiveDestAccId) return;
+
+    onReceiveIncomeAgain?.(receivingIncome, Number(receiveAmount), receiveDestAccId);
+    setReceivingIncome(null);
+    setReceiveAmount("");
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Top Banner & Header */}
@@ -143,14 +157,14 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
             <div className="flex items-center gap-2 mb-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5" />
-                Inflow Intelligence
+                Income
               </span>
               <span className="text-xs text-slate-300 font-medium">
                 {activeStreamsCount} Active Streams
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
-              Life Income & Inflow Hub
+              Income
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
               Track corporate salary, freelancing, investments, and side ventures. Every deposit can automatically replenish your linked bank accounts.
@@ -178,13 +192,13 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
               {isVaultUnlocked ? formatCurrency(totalMonthlyInflow, currency) : "••••••••"}
             </div>
             <span className="text-[10px] text-emerald-200/80">
-              Normalized monthly run-rate
+              Average per month
             </span>
           </div>
 
           <div className="bg-white/5 backdrop-blur-md p-4 rounded-2xl border border-white/10">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-              Guaranteed Recurring
+              Recurring Monthly
             </span>
             <div className="text-xl sm:text-2xl font-black font-display tracking-tight text-white mt-1">
               {isVaultUnlocked ? formatCurrency(recurringInflow, currency) : "••••••••"}
@@ -320,6 +334,28 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
                       <span>{inc.date}</span>
                     </div>
                   </div>
+
+                  {/* Receive Again Action */}
+                  {onReceiveIncomeAgain && (
+                    accounts.length === 0 ? (
+                      <p className="mt-3 text-[10px] text-slate-400 text-center bg-slate-50 border border-slate-100 rounded-xl py-1.5">
+                        Add a bank account to record this income being received again
+                      </p>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReceivingIncome(inc);
+                          setReceiveAmount(inc.amount);
+                          setReceiveDestAccId(inc.destinationAccountId || accounts[0]?.id || "");
+                        }}
+                        className="mt-3 w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>Receive Now</span>
+                      </button>
+                    )
+                  )}
                 </div>
               );
             })}
@@ -330,7 +366,7 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
       {/* Add Income Stream Modal */}
       {showAddModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setShowAddModal(false)}
         >
           <div
@@ -521,6 +557,98 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
                 >
                   Save Income Stream
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Receive Income Again Modal */}
+      {receivingIncome && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setReceivingIncome(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <ArrowUpRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 font-display">
+                    Receive Income
+                  </h3>
+                  <p className="text-xs text-slate-500">{receivingIncome.sourceName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceivingIncome(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReceiveAgainSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Amount Received ({currency})
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  required
+                  value={receiveAmount}
+                  onChange={(e) => setReceiveAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-bold text-emerald-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Credit To Bank Account *
+                </label>
+                <select
+                  required
+                  value={receiveDestAccId}
+                  onChange={(e) => setReceiveDestAccId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold bg-white"
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.institution}) - Bal: {formatCurrency(a.balance, currency)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="p-3 bg-emerald-50/80 rounded-2xl border border-emerald-200/80 text-xs text-emerald-900">
+                <span className="font-bold">What will happen:</span>
+                <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-emerald-800">
+                  <li>{formatCurrency(Number(receiveAmount) || 0, currency)} will be credited to your bank balance</li>
+                  <li>A dated income record will be logged for {receivingIncome.sourceName}</li>
+                </ul>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setReceivingIncome(null)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
+                >
+                  Confirm Receipt
                 </button>
               </div>
             </form>

@@ -35,12 +35,18 @@ import {
   BudgetCategory,
   TransactionType,
   IncomeRecord,
-  IncomeCategory,
   BankLoan,
   MoneyLentRecord,
 } from "../types";
 import { formatCurrency } from "../utils/finance";
 import { FinancialHealthScore } from "./FinancialHealthScore";
+import {
+  DocumentVerificationEntry,
+  useVerificationForm,
+  validateVerificationForm,
+  buildExpensePayload,
+  buildIncomePayload,
+} from "./DocumentVerificationEntry";
 
 interface ExecutiveOverviewHubProps {
   userProfile: UserProfile;
@@ -83,30 +89,27 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
 }) => {
   // Quick Add Modal State (Supports both Expense & Income)
   const [showQuickAddModal, setShowQuickAddModal] = useState(false);
-  const [quickModalMode, setQuickModalMode] = useState<"expense" | "income">("expense");
   const [showHealthRatios, setShowHealthRatios] = useState(false);
+  const [quickFormError, setQuickFormError] = useState<string | null>(null);
 
-  // Expense form state
+  // Special outflow form state (ATM Cash / Card Bill / Loan EMI)
   const [activeQuickType, setActiveQuickType] = useState<TransactionType>("expense");
   const [merchantName, setMerchantName] = useState("");
   const [amount, setAmount] = useState<number | "">("");
-  const [category, setCategory] = useState<BudgetCategory>("Groceries");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
-  const [paymentMethod, setPaymentMethod] = useState<
-    "Credit Card" | "Debit Card" | "Cash" | "UPI / Digital Wallet" | "Net Banking"
-  >("Credit Card");
   const [quickAccountId, setQuickAccountId] = useState<string>(accounts[0]?.id || "");
   const [quickTargetCardId, setQuickTargetCardId] = useState<string>(
     cards.find(c => c.cardType === 'Credit' || c.type === 'credit')?.id || ""
   );
   const [quickLoanName, setQuickLoanName] = useState("");
 
-  // Income form state
-  const [quickIncomeSource, setQuickIncomeSource] = useState("");
-  const [quickIncomeAmount, setQuickIncomeAmount] = useState<number | "">("");
-  const [quickIncomeCategory, setQuickIncomeCategory] = useState<IncomeCategory>("Salary");
-  const [quickIncomeAccountId, setQuickIncomeAccountId] = useState<string>(accounts[0]?.id || "");
-  const [quickIncomeNotes, setQuickIncomeNotes] = useState("");
+  // Shared "Document Verification & Entry" form (Purchase expenses + Income)
+  const {
+    form: quickForm,
+    patchForm: patchQuickForm,
+    resetForm: resetQuickForm,
+    derived: quickDerived,
+  } = useVerificationForm({ categories, bankAccounts: accounts, cards });
 
   // Budget calculations
   const totalEstimated = budgetItems.reduce((acc, b) => acc + b.estimated, 0);
@@ -152,23 +155,21 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
     if (!amount || Number(amount) <= 0) return;
 
     let finalMerchant = merchantName.trim();
-    let finalCategory = category;
-    let finalMethod = paymentMethod;
+    let finalMethod: "Credit Card" | "Debit Card" | "Cash" | "UPI / Digital Wallet" | "Net Banking" =
+      "Net Banking";
 
     if (activeQuickType === "cash_withdrawal") {
       const acc = accounts.find(b => b.id === quickAccountId);
       finalMerchant = finalMerchant || (acc ? `ATM Withdrawal - ${acc.institution || acc.name}` : "ATM Cash Withdrawal");
-      finalCategory = "Other";
       finalMethod = "Debit Card";
     } else if (activeQuickType === "credit_card_payment") {
       const card = cards.find(c => c.id === quickTargetCardId);
       finalMerchant = finalMerchant || (card ? `Credit Card Bill - ${card.name} (${card.cardMask || '••••'})` : "Credit Card Bill Payment");
-      finalCategory = "Other";
-      finalMethod = "Net Banking";
     } else if (activeQuickType === "loan_payment") {
       finalMerchant = quickLoanName.trim() || finalMerchant || "Loan / EMI Payment";
-      finalCategory = "Other";
-      finalMethod = "Net Banking";
+    } else {
+      // Purchase expenses go through the shared Document Verification form
+      return;
     }
 
     if (!finalMerchant) return;
@@ -177,46 +178,44 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
       merchantName: finalMerchant,
       amount: Number(amount),
       date: date || new Date().toISOString().split("T")[0],
-      category: finalCategory,
+      category: "Other",
       paymentMethod: finalMethod,
       transactionType: activeQuickType,
       accountId: quickAccountId || undefined,
       targetCardId: activeQuickType === "credit_card_payment" ? quickTargetCardId || undefined : undefined,
       loanName: activeQuickType === "loan_payment" ? (quickLoanName || finalMerchant) : undefined,
-      notes: activeQuickType === "expense" ? "Quick entry" : `Quick entry via ${activeQuickType.replace(/_/g, ' ')}`,
+      notes: `Quick entry via ${activeQuickType.replace(/_/g, ' ')}`,
     });
 
     setMerchantName("");
     setAmount("");
     setQuickLoanName("");
-    setActiveQuickType("expense");
     setShowQuickAddModal(false);
   };
 
-  const handleQuickIncomeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickIncomeAmount || Number(quickIncomeAmount) <= 0 || !quickIncomeSource.trim()) return;
+  // Confirm handler for the shared "Document Verification & Entry" form
+  const handleQuickVerificationConfirm = () => {
+    const validationError = validateVerificationForm(quickForm, quickDerived, currency);
+    if (validationError) {
+      setQuickFormError(validationError);
+      return;
+    }
 
-    if (onAddIncome) {
+    if (quickForm.transactionType === "expense") {
+      onAddManualExpense({
+        ...buildExpensePayload(quickForm, quickDerived),
+        transactionType: "expense",
+        notes: quickForm.notes.trim() || "Quick entry",
+      });
+    } else if (onAddIncome) {
       onAddIncome(
-        {
-          sourceName: quickIncomeSource.trim(),
-          amount: Number(quickIncomeAmount),
-          date: date || new Date().toISOString().split("T")[0],
-          frequency: "One-Time",
-          category: quickIncomeCategory,
-          destinationAccountId: quickIncomeAccountId || undefined,
-          isRecurring: false,
-          notes: quickIncomeNotes.trim() || undefined,
-        },
-        quickIncomeAccountId || undefined
+        buildIncomePayload(quickForm, quickDerived),
+        quickForm.depositAccountId || undefined
       );
     }
 
     setShowQuickAddModal(false);
-    setQuickIncomeSource("");
-    setQuickIncomeAmount("");
-    setQuickIncomeNotes("");
+    resetQuickForm();
   };
 
   // Executive Net Worth & Multi-Hub Calculations
@@ -238,6 +237,9 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
   const totalMonthlyInflow = incomes.length > 0 ? incomes.reduce((s, i) => s + i.amount, 0) : userProfile.monthlySalary;
   const safeDailySpend = metrics.dailySafeToSpend ?? 850;
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
   return (
     <div className="space-y-6">
       {/* 1. WELCOME & QUICK ACTION COMMAND BAR */}
@@ -245,15 +247,25 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-black font-display text-slate-900 tracking-tight">
-              Good day, {userProfile.name.split(" ")[0]}
+              {greeting}, {userProfile.name.split(" ")[0]}
             </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Vault Active
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                isVaultUnlocked
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                  : "bg-amber-50 text-amber-700 border-amber-200/80"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isVaultUnlocked ? "bg-emerald-500" : "bg-amber-500"
+                }`}
+              />
+              {isVaultUnlocked ? "Balances Visible" : "Balances Hidden"}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Zero-trust wealth security • Autonomous budget tracking & AI advice
+            Your money at a glance — income, budgets and spending in one place
           </p>
         </div>
 
@@ -264,7 +276,8 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
             type="button"
             id="quick-add-expense-hero-btn"
             onClick={() => {
-              setQuickModalMode("expense");
+              resetQuickForm({ transactionType: "expense" });
+              setQuickFormError(null);
               setShowQuickAddModal(true);
             }}
             className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[42px]"
@@ -277,7 +290,8 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
             type="button"
             id="quick-add-income-hero-btn"
             onClick={() => {
-              setQuickModalMode("income");
+              resetQuickForm({ transactionType: "income" });
+              setQuickFormError(null);
               setShowQuickAddModal(true);
             }}
             className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[42px]"
@@ -382,7 +396,7 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                 <HandCoins className="w-3.5 h-3.5" />
                 <span>Money Lent</span>
               </div>
-              <div className="text-sm sm:text-base font-extrabold text-emerald-300">
+              <div className="text-sm sm:text-base font-extrabold text-white">
                 {isVaultUnlocked ? formatCurrency(totalLentReceivable, currency) : "••••"}
               </div>
               <span className="text-[10px] text-slate-400">
@@ -401,7 +415,7 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                 <Compass className="w-3.5 h-3.5" />
                 <span>Safe Spend</span>
               </div>
-              <div className="text-sm sm:text-base font-extrabold text-emerald-400">
+              <div className="text-sm sm:text-base font-extrabold text-white">
                 {isVaultUnlocked ? formatCurrency(safeDailySpend, currency) : "••••"}
               </div>
               <span className="text-[10px] text-slate-400">
@@ -691,26 +705,26 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
 
       {/* QUICK ADD ACTIVITY MODAL (Expense & Income) */}
       {showQuickAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold ${
-                    quickModalMode === "expense"
+                    quickForm.transactionType === "expense"
                       ? "bg-rose-100 text-rose-700"
                       : "bg-emerald-100 text-emerald-700"
                   }`}
                 >
-                  {quickModalMode === "expense" ? <Plus className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
+                  {quickForm.transactionType === "expense" ? <Plus className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900">
-                    {quickModalMode === "expense" ? "Record Expense" : "Record Income"}
+                    {quickForm.transactionType === "expense" ? "Record Expense" : "Record Income"}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    {quickModalMode === "expense" ? "Log money spent or outflow" : "Log money received or salary"}
+                    {quickForm.transactionType === "expense" ? "Log money spent or outflow" : "Log money received or salary"}
                   </p>
                 </div>
               </div>
@@ -723,88 +737,86 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
               </button>
             </div>
 
-            {/* Quick Mode Switcher */}
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setQuickModalMode("expense")}
-                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                  quickModalMode === "expense"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>- Record Expense</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickModalMode("income")}
-                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                  quickModalMode === "income"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>+ Record Income</span>
-              </button>
-            </div>
+            {/* Outflow Type Selector (only for expense mode) */}
+            {quickForm.transactionType === "expense" && (
+              <div className="grid grid-cols-4 gap-1 p-1 bg-slate-50 border border-slate-200/80 rounded-xl text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveQuickType("expense");
+                    setQuickFormError(null);
+                  }}
+                  className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                    activeQuickType === "expense"
+                      ? "bg-white text-rose-700 shadow-xs font-bold"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Purchase
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveQuickType("cash_withdrawal")}
+                  className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                    activeQuickType === "cash_withdrawal"
+                      ? "bg-white text-amber-700 shadow-xs font-bold"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  ATM Cash
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveQuickType("credit_card_payment")}
+                  className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                    activeQuickType === "credit_card_payment"
+                      ? "bg-white text-cyan-700 shadow-xs font-bold"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Card Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveQuickType("loan_payment")}
+                  className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                    activeQuickType === "loan_payment"
+                      ? "bg-white text-purple-700 shadow-xs font-bold"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Loan / EMI
+                </button>
+              </div>
+            )}
 
-            {/* EXPENSE FORM */}
-            {quickModalMode === "expense" ? (
+            {/* Shared "Document Verification & Entry" form (Purchase + Income) */}
+            {!(quickForm.transactionType === "expense" && activeQuickType !== "expense") && (
+              <DocumentVerificationEntry
+                currency={currency}
+                categories={categories}
+                bankAccounts={accounts}
+                cards={cards}
+                form={quickForm}
+                onChange={(patch) => {
+                  patchQuickForm(patch);
+                  setQuickFormError(null);
+                }}
+                onConfirm={handleQuickVerificationConfirm}
+                onCancel={() => setShowQuickAddModal(false)}
+                headerTitle=""
+                confirmLabelExpense="Confirm & Record Expense"
+                confirmLabelIncome="Confirm & Record Income"
+                errorText={quickFormError}
+              />
+            )}
+
+            {/* Special outflow form (ATM Cash / Card Bill / Loan EMI) */}
+            {quickForm.transactionType === "expense" && activeQuickType !== "expense" && (
               <form onSubmit={handleQuickAddSubmit} className="space-y-3.5 text-xs">
-                {/* Outflow Type Selector */}
-                <div className="grid grid-cols-4 gap-1 p-1 bg-slate-50 border border-slate-200/80 rounded-xl text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setActiveQuickType("expense")}
-                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                      activeQuickType === "expense"
-                        ? "bg-white text-rose-700 shadow-xs font-bold"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Purchase
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveQuickType("cash_withdrawal")}
-                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                      activeQuickType === "cash_withdrawal"
-                        ? "bg-white text-amber-700 shadow-xs font-bold"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    ATM Cash
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveQuickType("credit_card_payment")}
-                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                      activeQuickType === "credit_card_payment"
-                        ? "bg-white text-cyan-700 shadow-xs font-bold"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Card Bill
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveQuickType("loan_payment")}
-                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                      activeQuickType === "loan_payment"
-                        ? "bg-white text-purple-700 shadow-xs font-bold"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Loan / EMI
-                  </button>
-                </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    {activeQuickType === "expense" && "Merchant / Store Name"}
                     {activeQuickType === "cash_withdrawal" && "ATM / Branch Location"}
                     {activeQuickType === "credit_card_payment" && "Payment Reference"}
                     {activeQuickType === "loan_payment" && "Lender / Loan Name"}
@@ -813,9 +825,7 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                     type="text"
                     required
                     placeholder={
-                      activeQuickType === "expense"
-                        ? "e.g. Supermarket, Shell Petrol, Uber"
-                        : activeQuickType === "cash_withdrawal"
+                      activeQuickType === "cash_withdrawal"
                         ? "e.g. Chase ATM, Branch Counter"
                         : activeQuickType === "credit_card_payment"
                         ? "e.g. Monthly Card Settlement"
@@ -857,40 +867,6 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                     />
                   </div>
                 </div>
-
-                {activeQuickType === "expense" && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Category</label>
-                      <select
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value as BudgetCategory)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
-                      >
-                        {categories.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
-                      <select
-                        value={paymentMethod}
-                        onChange={(e) => setPaymentMethod(e.target.value as any)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
-                      >
-                        <option value="Credit Card">Credit Card</option>
-                        <option value="Debit Card">Debit Card</option>
-                        <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Net Banking">Net Banking</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
 
                 {/* Source Bank Account for Cash, Card Payment, or Loan Payment */}
                 {(activeQuickType === "cash_withdrawal" ||
@@ -955,118 +931,6 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                     className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer"
                   >
                     Confirm & Record Expense
-                  </button>
-                </div>
-              </form>
-            ) : (
-              /* INCOME FORM */
-              <form onSubmit={handleQuickIncomeSubmit} className="space-y-3.5 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Income Source / Payer *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Monthly Salary, Freelance Client, Dividend"
-                    value={quickIncomeSource}
-                    onChange={(e) => setQuickIncomeSource(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-medium"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Amount ({currency}) *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="0.00"
-                      value={quickIncomeAmount}
-                      onChange={(e) => setQuickIncomeAmount(e.target.value === "" ? "" : Number(e.target.value))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Date Received</label>
-                    <input
-                      type="date"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Category</label>
-                    <select
-                      value={quickIncomeCategory}
-                      onChange={(e) => setQuickIncomeCategory(e.target.value as IncomeCategory)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
-                    >
-                      <option value="Salary">Salary</option>
-                      <option value="Freelance">Freelance</option>
-                      <option value="Business">Business</option>
-                      <option value="Investment">Investment</option>
-                      <option value="Rental">Rental</option>
-                      <option value="Gift">Gift</option>
-                      <option value="Dividends">Dividends</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Deposit Into Account</label>
-                    {accounts.length > 0 ? (
-                      <select
-                        value={quickIncomeAccountId}
-                        onChange={(e) => setQuickIncomeAccountId(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
-                      >
-                        <option value="">Direct Cash / External</option>
-                        {accounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.name} ({acc.accountNumberMask})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        disabled
-                        value="Direct Cash (No accounts)"
-                        className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-500"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Notes (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Project bonus, March client retainer"
-                    value={quickIncomeNotes}
-                    onChange={(e) => setQuickIncomeNotes(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
-                  />
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickAddModal(false)}
-                    className="px-4 py-2 text-slate-500 hover:text-slate-800 font-bold transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-                  >
-                    Confirm & Record Income
                   </button>
                 </div>
               </form>

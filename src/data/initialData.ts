@@ -28,6 +28,15 @@ export const INITIAL_USER_PROFILE: UserProfile = {
   monthlySalary: 32300,
 };
 
+// Fresh-start profile: zero salary, no goals, currency not yet configured.
+// Keeps identity / pin / currency fields from INITIAL_USER_PROFILE.
+export const EMPTY_USER_PROFILE: UserProfile = {
+  ...INITIAL_USER_PROFILE,
+  monthlySalary: 0,
+  goals: [],
+  currencyConfigured: false,
+};
+
 export const DEFAULT_CATEGORIES: BudgetCategory[] = [
   "House Rent",
   "Electricity & Bills",

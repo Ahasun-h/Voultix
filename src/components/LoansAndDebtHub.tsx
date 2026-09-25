@@ -32,7 +32,7 @@ import {
   LoanType,
   BorrowerRelationship,
 } from "../types";
-import { formatCurrency, calculateAmortizationProjection } from "../utils/finance";
+import { formatCurrency } from "../utils/finance";
 
 interface LoansAndDebtHubProps {
   loans: BankLoan[];
@@ -86,6 +86,11 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
   const [payingLoan, setPayingLoan] = useState<BankLoan | null>(null);
   const [emiPayAmount, setEmiPayAmount] = useState<number | "">("");
   const [emiSourceAccId, setEmiSourceAccId] = useState<string>(accounts[0]?.id || "");
+
+  // Pay Credit Card Bill Modal ("Clear Balance")
+  const [payingCard, setPayingCard] = useState<PaymentCard | null>(null);
+  const [cardPayAmount, setCardPayAmount] = useState<number | "">("");
+  const [cardSourceAccId, setCardSourceAccId] = useState<string>(accounts[0]?.id || "");
 
   // Money Lent Modals
   const [showAddLentModal, setShowAddLentModal] = useState(false);
@@ -169,6 +174,15 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
     setEmiPayAmount("");
   };
 
+  const handlePayCardSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingCard || !cardPayAmount || Number(cardPayAmount) <= 0 || !cardSourceAccId) return;
+
+    onPayCreditCardBill?.(payingCard.id, Number(cardPayAmount), cardSourceAccId);
+    setPayingCard(null);
+    setCardPayAmount("");
+  };
+
   const handleAddLentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrowerName.trim() || !amountLent || Number(amountLent) <= 0) return;
@@ -228,7 +242,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
-              Loans, Debts & Peer Lending
+              Loans & Money Lent
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
               Track bank loans you repay, manage credit card balances, and record personal loans you give to others with 1-click bank deposit settlement.
@@ -461,7 +475,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
                         </div>
                         <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-linear-to-r from-indigo-500 to-emerald-500 transition-all duration-500"
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500"
                             style={{ width: `${Math.min(100, Math.max(2, progressPct))}%` }}
                           />
                         </div>
@@ -576,11 +590,17 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (accounts[0]) {
-                              onPayCreditCardBill(card.id, card.currentBalance, accounts[0].id);
-                            }
+                            setPayingCard(card);
+                            setCardPayAmount(card.currentBalance);
+                            setCardSourceAccId(accounts[0]?.id || "");
                           }}
-                          className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
+                          disabled={accounts.length === 0}
+                          title={
+                            accounts.length === 0
+                              ? "Add a bank account first to pay the bill from"
+                              : "Pay this card's balance from a bank account"
+                          }
+                          className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer disabled:text-slate-400 disabled:no-underline disabled:cursor-not-allowed"
                         >
                           Clear Balance
                         </button>
@@ -785,7 +805,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {showAddLoanModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setShowAddLoanModal(false)}
         >
           <div
@@ -995,7 +1015,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {payingLoan && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setPayingLoan(null)}
         >
           <div
@@ -1086,11 +1106,109 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       )}
 
       {/* ========================================================= */}
+      {/* MODAL 2b: PAY CREDIT CARD BILL ("CLEAR BALANCE") */}
+      {/* ========================================================= */}
+      {payingCard && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setPayingCard(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 font-display">
+                    Clear Credit Card Balance
+                  </h3>
+                  <p className="text-xs text-slate-500">{payingCard.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayingCard(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePayCardSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Payment Amount ({currency})
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={cardPayAmount}
+                  onChange={(e) => setCardPayAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-bold text-indigo-600"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Full balance: {formatCurrency(payingCard.currentBalance, currency)}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Debit From Bank Account *
+                </label>
+                <select
+                  required
+                  value={cardSourceAccId}
+                  onChange={(e) => setCardSourceAccId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold bg-white"
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.institution}) - Bal: {formatCurrency(a.balance, currency)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="p-3 bg-amber-50/80 rounded-2xl border border-amber-200/80 text-xs text-amber-900">
+                <span className="font-bold">What will happen:</span>
+                <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-amber-800">
+                  <li>{formatCurrency(Number(cardPayAmount) || 0, currency)} will be deducted from your bank balance</li>
+                  <li>{payingCard.name}&apos;s outstanding balance will decrease</li>
+                  <li>A credit card bill payment will be recorded</li>
+                </ul>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPayingCard(null)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/20"
+                >
+                  Confirm Payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
       {/* MODAL 3: ADD MONEY LENT TO OTHERS */}
       {/* ========================================================= */}
       {showAddLentModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setShowAddLentModal(false)}
         >
           <div
@@ -1281,7 +1399,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {repayingRecord && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setRepayingRecord(null)}
         >
           <div
@@ -1378,7 +1496,7 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {reminderRecord && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setReminderRecord(null)}
         >
           <div

@@ -58,7 +58,7 @@ export const CurrencySetupModal: React.FC<CurrencySetupModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
       <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh] my-auto">
         {/* Header */}
-        <div className="p-4 sm:p-6 bg-linear-to-br from-emerald-600 to-teal-800 text-white relative shrink-0">
+        <div className="p-4 sm:p-6 bg-gradient-to-br from-emerald-600 to-teal-800 text-white relative shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center border border-white/20">
               <Coins className="w-6 h-6 text-white" />

@@ -70,6 +70,7 @@ export interface OcrDraftRecord {
   date: string; // YYYY-MM-DD
   category: BudgetCategory | IncomeCategory | "Undecided" | "Other" | string;
   paymentMethod?: string;
+  paymentAccountId?: string;
   depositAccountId?: string;
   items?: { name: string; quantity: number; price: number }[];
   notes?: string;
@@ -111,12 +112,26 @@ export interface BankAccount {
   name: string;
   institution: string;
   bankName?: string;
-  type: "Checking" | "Savings" | "Emergency Fund" | "Investment / Demat";
+  type: "Checking" | "Savings" | "Emergency Fund" | "Investment / Demat" | "Digital Wallet";
   balance: number;
   accountNumberMask: string;
   accountNumber?: string;
   color: string;
 }
+
+// Popular digital payment / MFS wallet providers (South Asia + global)
+export const WALLET_PROVIDERS = [
+  { name: "bKash", phoneBased: true },
+  { name: "Nagad", phoneBased: true },
+  { name: "Rocket", phoneBased: true },
+  { name: "Upay", phoneBased: true },
+  { name: "Google Pay", phoneBased: true },
+  { name: "PhonePe", phoneBased: true },
+  { name: "Paytm", phoneBased: true },
+  { name: "Amazon Pay", phoneBased: false },
+  { name: "Apple Pay", phoneBased: false },
+  { name: "PayPal", phoneBased: false },
+] as const;
 
 export interface PaymentCard {
   id: string;

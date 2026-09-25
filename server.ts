@@ -529,9 +529,11 @@ app.post("/api/ai-chat", async (req, res) => {
     }
 
     const currency = context?.currency || adminSystemSettings.defaultCurrency || "₹";
-    const salary = context?.monthlySalary || 32300;
-    const totalExpenses = context?.totalExpenses || 22300;
-    const monthlySavings = context?.monthlySavings || 10000;
+    // Use explicit typeof checks so genuine 0 values from the client aren't
+    // silently replaced by demo figures in the AI prompt.
+    const salary = typeof context?.monthlySalary === "number" ? context.monthlySalary : 32300;
+    const totalExpenses = typeof context?.totalExpenses === "number" ? context.totalExpenses : 22300;
+    const monthlySavings = typeof context?.monthlySavings === "number" ? context.monthlySavings : 10000;
     const budgetItems = context?.budgetItems || [
       { category: "House Rent", estimated: 7500, actual: 7500 },
       { category: "Electricity & Bills", estimated: 1400, actual: 1400 },

@@ -46,7 +46,7 @@ interface VisualAnalyticsProps {
   monthlySalary?: number;
   userTier?: "free" | "pro";
   onApplyDistribution?: (newItems: BudgetItem[]) => Promise<void> | void;
-  onOpenSubscriptionModal?: () => void;
+  onNavigateToBudget?: () => void;
 }
 
 export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
@@ -54,10 +54,10 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
   expenses,
   currency,
   isVaultUnlocked,
-  monthlySalary = 32300,
+  monthlySalary = 0,
   userTier = "free",
   onApplyDistribution,
-  onOpenSubscriptionModal,
+  onNavigateToBudget,
 }) => {
   const [hoveredSlice, setHoveredSlice] = useState<string | null>(null);
   const [hoveredDay, setHoveredDay] = useState<{ day: string; amount: number } | null>(null);
@@ -262,7 +262,7 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
   };
 
   // 2. Prepare Daily Spending Timeline (Last 14 Days)
-  const today = new Date("2026-09-20");
+  const today = new Date();
   const dailySpendingMap: Record<string, number> = {};
   for (let i = 13; i >= 0; i--) {
     const d = new Date(today);
@@ -284,7 +284,9 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
     amount,
   }));
 
-  const maxDaily = Math.max(...dailyEntries.map((d) => d.amount), 3000);
+  const maxDaily = Math.max(...dailyEntries.map((d) => d.amount), 1);
+  const busiestDay = Math.max(...dailyEntries.map((d) => d.amount), 0);
+  const highSpendThreshold = Math.max(1, Math.round(busiestDay * 0.6));
 
   return (
     <div id="visual-analytics-section" className="space-y-6 mb-6">
@@ -352,6 +354,10 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
                   {hoveredSlice ? (
                     <span className="text-[10px] font-bold text-emerald-700 mt-0.5 truncate max-w-[110px]">
                       {hoveredSlice}
+                    </span>
+                  ) : donutSlices.length === 0 ? (
+                    <span className="text-[9px] font-bold text-slate-400 mt-0.5 max-w-[110px]">
+                      Add budget categories to see your spending split
                     </span>
                   ) : (
                     <span className="text-[9px] font-bold text-emerald-600 mt-0.5 flex items-center gap-1">
@@ -445,7 +451,7 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
                     {/* Bar */}
                     <div
                       className={`w-full rounded-t-lg transition-all duration-300 ${
-                        day.amount > 2000
+                        day.amount > highSpendThreshold
                           ? "bg-gradient-to-t from-rose-600 to-rose-400 group-hover:brightness-110"
                           : day.amount > 0
                           ? "bg-gradient-to-t from-emerald-600 to-teal-400 group-hover:brightness-110"
@@ -465,7 +471,7 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
               <span className="w-2 h-2 rounded-full bg-emerald-500" /> Normal Day
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500" /> High Spending (&gt;{currency}2,000)
+              <span className="w-2 h-2 rounded-full bg-rose-500" /> High Spending (&gt;{formatCurrency(highSpendThreshold, currency)})
             </span>
             <span className="font-semibold text-slate-800 ml-auto">
               {hoveredDay ? (
@@ -488,14 +494,14 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
                 <Scale className="w-5 h-5 text-indigo-600" />
               </div>
               <h3 className="font-extrabold text-lg sm:text-xl font-display text-slate-900 tracking-tight">
-                Estimated vs. Actual Budget Execution
+                Estimated vs. Actual Spending
               </h3>
               <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Live Audit
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Live
               </span>
             </div>
             <p className="text-xs text-slate-500 max-w-2xl">
-              Side-by-side comparative ledger tracking planned caps, realized burn rates, category variance, and real-time safety thresholds.
+              Compare what you planned to spend against what you actually spent in each category.
             </p>
           </div>
 
@@ -802,22 +808,42 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
             <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
               <CheckCircle2 className="w-6 h-6 text-indigo-500" />
             </div>
-            <h4 className="text-sm font-bold text-slate-800">No matching categories found</h4>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
-              {searchQuery
-                ? `No budget categories matching "${searchQuery}".`
-                : "No categories currently match the selected health filter."}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setFilterStatus("all");
-                setSearchQuery("");
-              }}
-              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
-            >
-              Reset Filters & Search
-            </button>
+            {budgetItems.length === 0 ? (
+              <>
+                <h4 className="text-sm font-bold text-slate-800">No budget categories yet</h4>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                  Create your first budget categories to unlock estimated vs. actual tracking and analytics.
+                </p>
+                {onNavigateToBudget && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToBudget}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Go to Budget Planner
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <h4 className="text-sm font-bold text-slate-800">No matching categories found</h4>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                  {searchQuery
+                    ? `No budget categories matching "${searchQuery}".`
+                    : "No categories currently match the selected health filter."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterStatus("all");
+                    setSearchQuery("");
+                  }}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+                >
+                  Reset Filters & Search
+                </button>
+              </>
+            )}
           </div>
         )}
 

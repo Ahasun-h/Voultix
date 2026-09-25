@@ -55,6 +55,27 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(accountId);
       }
 
+      // Incomes Subcollection
+      match /incomes/{incomeId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(incomeId);
+        allow delete: if isOwner(userId) && isValidId(incomeId);
+      }
+
+      // Bank Loans Subcollection
+      match /bankLoans/{loanId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(loanId);
+        allow delete: if isOwner(userId) && isValidId(loanId);
+      }
+
+      // Money Lent Subcollection
+      match /moneyLent/{recordId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(recordId);
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+
       // AI Chat Advisor History Subcollection
       match /chatHistory/{chatId} {
         allow read: if isOwner(userId);

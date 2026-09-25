@@ -616,7 +616,18 @@ export async function deleteMoneyLentFromFirestore(userId: string, recordId: str
  * Clears all user financial records from Firestore for a fresh start
  */
 export async function clearAllUserFirestoreData(userId: string) {
-  const subcollections = ["budget", "expenses", "cards", "accounts", "incomes", "loans", "moneyLent"];
+  const subcollections = [
+    "budgets",
+    "budget",
+    "expenses",
+    "cards",
+    "accounts",
+    "incomes",
+    "bankLoans",
+    "loans",
+    "moneyLent",
+    "chatHistory",
+  ];
   for (const sub of subcollections) {
     try {
       const q = query(collection(db, "users", userId, sub));

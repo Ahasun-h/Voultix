@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc:*)",
+      "Bash(tail:*)",
+      "Bash(cd C:\\\\Users\\\\habib\\\\OneDrive\\\\Desktop\\\\Voultix:*)",
+      "Bash(sleep 8:*)",
+      "Bash(curl:*)",
+      "Bash(netstat:*)",
+      "Bash(taskkill:*)",
+      "Bash(head:*)"
+    ]
+  }
+}

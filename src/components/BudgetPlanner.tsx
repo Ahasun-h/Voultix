@@ -183,7 +183,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Autonomous category budgets, real-time rebalancing, and AI surplus transfers.
+            Set category budgets, track spending live, and move surplus where it's needed.
           </p>
         </div>
 
@@ -465,7 +465,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
               </td>
               <td className="py-3 px-4">
                 <span className="text-xs font-mono font-bold text-slate-700">
-                  {Math.round((totalActual / totalEstimated) * 100)}% Overall
+                  {totalEstimated > 0 ? Math.round((totalActual / totalEstimated) * 100) : 0}% Overall
                 </span>
               </td>
               <td className="py-3 px-4" colSpan={2}>
@@ -480,7 +480,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
 
       {/* Add Category Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
           <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200 max-h-[90dvh] overflow-y-auto">
             <h3 className="text-base font-bold text-slate-900 mb-4 font-display">Add New Budget Category</h3>
             <div className="space-y-3 text-xs">
@@ -532,7 +532,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
 
       {/* Reallocate / Transfer Category Funds & AI Advisor Modal */}
       {showTransferModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
           <div className="w-full max-w-md bg-white rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[90dvh] flex flex-col animate-fadeIn">
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">

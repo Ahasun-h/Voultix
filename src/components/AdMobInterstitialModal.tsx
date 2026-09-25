@@ -78,7 +78,7 @@ export const AdMobInterstitialModal: React.FC = () => {
     >
       <div
         id="admob-interstitial-card"
-        className={`w-full max-w-lg rounded-3xl bg-linear-to-b ${activeAd.gradient} text-white shadow-2xl border border-slate-700/80 overflow-hidden relative flex flex-col justify-between`}
+        className={`w-full max-w-lg rounded-3xl bg-gradient-to-b ${activeAd.gradient} text-white shadow-2xl border border-slate-700/80 overflow-hidden relative flex flex-col justify-between`}
         style={{ minHeight: "480px" }}
       >
         {/* Top AdMob Meta Header */}
@@ -126,7 +126,7 @@ export const AdMobInterstitialModal: React.FC = () => {
 
         {/* Video / Creative Showcase Mockup */}
         <div className="p-6 sm:p-8 flex-1 flex flex-col justify-center items-center text-center">
-          <div className="w-16 h-16 rounded-3xl bg-linear-to-tr from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center font-black text-2xl shadow-xl shadow-amber-400/20 mb-4 animate-bounce">
+          <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center font-black text-2xl shadow-xl shadow-amber-400/20 mb-4 animate-bounce">
             AD
           </div>
 

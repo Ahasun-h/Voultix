@@ -35,6 +35,7 @@ interface AiExpenseAdvisorDrawerProps {
   userId: string;
   userTier?: "free" | "pro";
   onUpgradeClick?: () => void;
+  initialPrompt?: string;
 }
 
 export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
@@ -49,6 +50,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
   userId,
   userTier = "free",
   onUpgradeClick,
+  initialPrompt,
 }) => {
   const [messages, setMessages] = useState<StoredChatMessage[]>([]);
   const [inputPrompt, setInputPrompt] = useState("");
@@ -58,15 +60,19 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
   const [lastTokenMode, setLastTokenMode] = useState<"low" | "high">(userTier === "pro" ? "high" : "low");
   const [rewardedProBonus, setRewardedProBonus] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const autoSentPromptRef = useRef<string | null>(null);
 
   const isPro = userTier === "pro" || rewardedProBonus;
 
   // Calculate live Travel category context
   const travelBudget = budgetItems.find((b) => b.category === "Travel") || {
-    estimated: 3500,
-    actual: 1600,
+    estimated: 0,
+    actual: 0,
   };
   const travelRemaining = Math.max(0, travelBudget.estimated - travelBudget.actual);
+  const liquidInvestments = accounts
+    .filter((a) => a.type.toLowerCase().includes("invest"))
+    .reduce((s, a) => s + a.balance, 0);
 
   // Subscribe to Firebase Chat History
   useEffect(() => {
@@ -93,6 +99,15 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
+
+  // Auto-send the initial prompt once when the drawer opens
+  useEffect(() => {
+    if (!isOpen || !initialPrompt || isTyping) return;
+    if (autoSentPromptRef.current === initialPrompt) return;
+    autoSentPromptRef.current = initialPrompt;
+    handleSendMessage(initialPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialPrompt, isTyping]);
 
   const handleSendMessage = async (textToSend: string) => {
     const text = textToSend.trim();
@@ -194,7 +209,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-300">
         {/* Top Header */}
-        <div className="p-4 bg-linear-to-r from-slate-900 to-indigo-950 text-white flex items-center justify-between border-b border-slate-800">
+        <div className="p-4 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
@@ -325,7 +340,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
             <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
             <span>Liquid Investments:</span>
             <span className="font-bold text-emerald-700 font-display">
-              {currency}85,000
+              {currency}{liquidInvestments.toLocaleString()}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-slate-700 whitespace-nowrap">

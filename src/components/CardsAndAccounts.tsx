@@ -12,7 +12,7 @@ import {
   TrendingUp,
   Wifi,
 } from "lucide-react";
-import { BankAccount, PaymentCard } from "../types";
+import { BankAccount, PaymentCard, WALLET_PROVIDERS } from "../types";
 import { formatCurrency } from "../utils/finance";
 
 interface CardsAndAccountsProps {
@@ -52,11 +52,12 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
   // New Account State
   const [accName, setAccName] = useState("");
   const [accInstitution, setAccInstitution] = useState("");
-  const [accType, setAccType] = useState<"Checking" | "Savings" | "Emergency Fund" | "Investment / Demat">(
-    "Savings"
-  );
+  const [accType, setAccType] = useState<
+    "Checking" | "Savings" | "Emergency Fund" | "Investment / Demat" | "Digital Wallet"
+  >("Savings");
   const [accBalance, setAccBalance] = useState<number>(0);
   const [accMask, setAccMask] = useState("•••• 9988");
+  const isWalletAccount = accType === "Digital Wallet";
 
   // Validation error states
   const [cardError, setCardError] = useState<string | null>(null);
@@ -125,13 +126,20 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
       type: accType,
       balance: Number(accBalance),
       accountNumberMask: accMask.trim() || "•••• 9988",
-      color: "#1e3a8a",
+      color: isWalletAccount ? "#7c3aed" : "#1e3a8a",
     });
     setShowAddAccountModal(false);
     setAccName("");
     setAccInstitution("");
     setAccBalance(0);
     setAccError(null);
+  };
+
+  // Quick-fill form fields when a wallet provider chip is tapped
+  const handleWalletProviderPick = (provider: string, phoneBased: boolean) => {
+    setAccInstitution(provider);
+    setAccName((prev) => (prev.trim() === "" ? `${provider} Wallet` : prev));
+    setAccMask(phoneBased ? "••• ••• 1234" : "user@mail.com");
   };
 
   return (
@@ -172,7 +180,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
               className="flex-1 sm:flex-initial px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm min-h-[38px]"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Bank Account</span>
+              <span>Add Bank / Wallet</span>
             </button>
           </div>
         </div>
@@ -340,7 +348,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
           <div className="flex items-center gap-2">
             <Building2 className="w-5 h-5 text-teal-600" />
             <h3 className="font-bold text-base font-display text-slate-900">
-              Bank Accounts & Investment Portfolios ({accounts.length} Accounts Total)
+              Bank, Wallet & Investment Accounts ({accounts.length} Accounts Total)
             </h3>
           </div>
           <button
@@ -354,8 +362,8 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
         {accounts.length === 0 ? (
           <div className="p-8 border-2 border-dashed border-slate-200 rounded-2xl text-center bg-slate-50/50">
             <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-xs font-bold text-slate-700">No Bank Accounts Linked</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Click "+ Add Account" above to link your bank account with a 0 opening balance.</p>
+            <p className="text-xs font-bold text-slate-700">No Accounts Linked</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Click "+ Add Account" above to link a bank account or a digital wallet (bKash, Nagad, Google Pay...) with a 0 opening balance.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -367,7 +375,13 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-slate-700 border border-slate-200">
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                      acc.type === "Digital Wallet"
+                        ? "bg-violet-50 text-violet-700 border-violet-200"
+                        : "bg-white text-slate-700 border-slate-200"
+                    }`}
+                  >
                     {acc.type}
                   </span>
                   <button
@@ -544,9 +558,13 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
       {showAddAccountModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="w-full max-w-sm bg-white rounded-2xl p-5 sm:p-6 shadow-xl border border-slate-200 max-h-[90dvh] overflow-y-auto">
-            <h3 className="text-base font-bold text-slate-900 mb-2 font-display">Add Bank / Demat Account</h3>
+            <h3 className="text-base font-bold text-slate-900 mb-2 font-display">
+              {isWalletAccount ? "Add Digital Wallet Account" : "Add Bank / Demat Account"}
+            </h3>
             <p className="text-[11px] text-slate-500 mb-3">
-              Add a bank or investment account. Current opening balance is mandatory for net worth calculation.
+              {isWalletAccount
+                ? "Track your mobile wallet or MFS balance (bKash, Nagad, Google Pay etc.). It can receive income and pay bills like a bank account."
+                : "Add a bank or investment account. Current opening balance is mandatory for net worth calculation."}
             </p>
 
             {accError && (
@@ -560,17 +578,19 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 <label className="font-semibold text-slate-600 block mb-1">Account Label *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Salary Account / Demat Portfolio"
+                  placeholder={isWalletAccount ? "e.g. Personal bKash / GPay UPI" : "e.g. Salary Account / Demat Portfolio"}
                   value={accName}
                   onChange={(e) => setAccName(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Financial Institution *</label>
+                <label className="font-semibold text-slate-600 block mb-1">
+                  {isWalletAccount ? "Wallet Provider *" : "Financial Institution *"}
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. HDFC Bank / Zerodha / SBI"
+                  placeholder={isWalletAccount ? "e.g. bKash / Nagad / Google Pay" : "e.g. HDFC Bank / Zerodha / SBI"}
                   value={accInstitution}
                   onChange={(e) => setAccInstitution(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -587,8 +607,31 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                   <option value="Checking">Salary / Checking Account</option>
                   <option value="Emergency Fund">Emergency Fixed Deposit</option>
                   <option value="Investment / Demat">Investment / Demat Portfolio</option>
+                  <option value="Digital Wallet">Digital Wallet / MFS (bKash, Nagad, GPay...)</option>
                 </select>
               </div>
+
+              {isWalletAccount && (
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1.5">Quick Pick Provider</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WALLET_PROVIDERS.map((p) => (
+                      <button
+                        key={p.name}
+                        type="button"
+                        onClick={() => handleWalletProviderPick(p.name, p.phoneBased)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 cursor-pointer ${
+                          accInstitution === p.name
+                            ? "bg-violet-600 border-violet-600 text-white shadow-xs"
+                            : "bg-slate-50 border-slate-200 text-slate-600 hover:border-violet-300 hover:text-violet-700"
+                        }`}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="font-semibold text-slate-600 block mb-1">Current Active Balance ({currency}) *</label>
                 <input
@@ -605,7 +648,9 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 </span>
               </div>
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Masked Account Number</label>
+                <label className="font-semibold text-slate-600 block mb-1">
+                  {isWalletAccount ? "Masked Phone / Wallet ID" : "Masked Account Number"}
+                </label>
                 <input
                   type="text"
                   value={accMask}

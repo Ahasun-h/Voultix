@@ -1,5 +1,42 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+/* Enter-animation utilities (tailwindcss-animate is not installed; these
+   emulate its class names using native duration-* via --tw-duration). */
+@keyframes vx-enter {
+  from {
+    opacity: var(--vx-enter-opacity, 1);
+    transform: translateY(var(--vx-enter-translate-y, 0)) translateX(var(--vx-enter-translate-x, 0)) scale(var(--vx-enter-scale, 1));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0) scale(1);
+  }
+}
+
+@utility animate-in {
+  animation: vx-enter var(--tw-duration, 200ms) ease-out both;
+}
+@utility fade-in {
+  --vx-enter-opacity: 0;
+}
+@utility zoom-in-95 {
+  --vx-enter-scale: 0.95;
+}
+@utility slide-in-from-right {
+  --vx-enter-translate-x: 100%;
+}
+@utility slide-in-from-bottom-2 {
+  --vx-enter-translate-y: 0.5rem;
+}
+@utility animate-fadeIn {
+  --vx-enter-opacity: 0;
+  animation: vx-enter var(--tw-duration, 200ms) ease-out both;
+}
+
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;

@@ -63,8 +63,9 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
   onApplyBlueprintToBudget,
 }) => {
   const [selectedRule, setSelectedRule] = useState<"50_30_20" | "70_20_10" | "zero_based">("50_30_20");
+  const [applyConfirmTap, setApplyConfirmTap] = useState(false);
 
-  const monthlyIncome = Math.max(1000, userProfile.monthlySalary || metrics.monthlyIncome || 32300);
+  const monthlyIncome = metrics.monthlyIncome || 0;
 
   // Group actual expenses into Needs, Wants, and Wealth/Debt
   const needsCategories = ["House Rent", "Electricity & Bills", "Groceries", "Healthcare"];
@@ -100,6 +101,47 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
   // Blueprint calculation
   const blueprint = generateIncomeAllocationBlueprint(monthlyIncome, selectedRule);
 
+  // Build new budget items by scaling existing categories' estimates pro-rata
+  // within each needs / wants / wealth group to match the blueprint targets.
+  const buildBlueprintBudget = (): BudgetItem[] => {
+    const groups: { type: string; categories: string[] }[] = [
+      { type: "needs", categories: needsCategories },
+      { type: "wants", categories: wantsCategories },
+      { type: "savings_debt", categories: wealthCategories },
+    ];
+
+    const scaled = [...budgetItems];
+
+    groups.forEach((group) => {
+      const target =
+        blueprint.categories.find((c) => c.type === group.type)?.allocatedAmount || 0;
+      const groupItems = scaled.filter((b) => group.categories.includes(b.category));
+      const groupTotal = groupItems.reduce((s, b) => s + b.estimated, 0);
+      // Skip empty groups (no matching items or nothing estimated yet)
+      if (!target || groupItems.length === 0 || groupTotal <= 0) return;
+
+      groupItems.forEach((item) => {
+        const idx = scaled.findIndex((b) => b.id === item.id);
+        if (idx >= 0) {
+          scaled[idx] = {
+            ...scaled[idx],
+            estimated: Math.max(0, Math.round((item.estimated / groupTotal) * target)),
+          };
+        }
+      });
+    });
+
+    return scaled;
+  };
+
+  const canApplyBlueprint = monthlyIncome > 0 && budgetItems.length > 0;
+
+  const handleApplyBlueprint = () => {
+    if (!canApplyBlueprint || !onApplyBlueprintToBudget) return;
+    onApplyBlueprintToBudget(buildBlueprintBudget());
+    setApplyConfirmTap(false);
+  };
+
   // Credit card debt arbitrage check
   const highInterestCards = cards.filter(
     (c) => (c.cardType === "Credit" || c.type === "credit") && c.currentBalance > 0
@@ -124,7 +166,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
-              AI Income Allocation & Expense Guide
+              AI Spending Guide
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
               Know your safe daily spending limit and balance your monthly cash flow with proven budgeting rules.
@@ -215,10 +257,10 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div>
                 <h3 className="font-extrabold text-base text-slate-900 font-display">
-                  Fiduciary Income Allocation Engine
+                  Income Allocation Rules
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Select a rule to compare your current spending with gold-standard financial frameworks
+                  Compare your current spending with proven budgeting rules
                 </p>
               </div>
 
@@ -271,6 +313,44 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               <p className="text-xs text-indigo-900/80 leading-relaxed">
                 {blueprint.description}
               </p>
+            </div>
+
+            {/* Apply Blueprint to Budget */}
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <p className="text-[11px] text-slate-500 leading-snug">
+                Scales your existing budget category estimates to match this rule&rsquo;s targets. Actual spending is untouched.
+              </p>
+              <button
+                type="button"
+                id="apply-blueprint-to-budget-btn"
+                disabled={!canApplyBlueprint}
+                onClick={() =>
+                  applyConfirmTap ? handleApplyBlueprint() : setApplyConfirmTap(true)
+                }
+                title={
+                  canApplyBlueprint
+                    ? "Apply this allocation rule to your budget estimates"
+                    : monthlyIncome <= 0
+                    ? "Add income first to apply a blueprint"
+                    : "Add budget categories first to apply a blueprint"
+                }
+                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                  !canApplyBlueprint
+                    ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+                    : applyConfirmTap
+                    ? "bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20"
+                    : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20"
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {!canApplyBlueprint
+                    ? "Apply to Budget"
+                    : applyConfirmTap
+                    ? "Tap Again to Confirm"
+                    : "Apply to Budget"}
+                </span>
+              </button>
             </div>
 
             {/* Categories Allocation Breakdown */}
@@ -352,7 +432,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Card 1: Debt Arbitrage Recommendation */}
-          <div className="p-4 rounded-2xl border border-slate-200 bg-linear-to-b from-slate-50 to-white flex flex-col justify-between">
+          <div className="p-4 rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 text-rose-600 mb-2">
                 <AlertTriangle className="w-4 h-4" />
@@ -372,7 +452,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
           </div>
 
           {/* Card 2: Safe Daily Spending Guardrail */}
-          <div className="p-4 rounded-2xl border border-slate-200 bg-linear-to-b from-slate-50 to-white flex flex-col justify-between">
+          <div className="p-4 rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 text-emerald-600 mb-2">
                 <Gauge className="w-4 h-4" />
@@ -390,7 +470,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
           </div>
 
           {/* Card 3: Peer Loan Collection Strategy */}
-          <div className="p-4 rounded-2xl border border-slate-200 bg-linear-to-b from-slate-50 to-white flex flex-col justify-between">
+          <div className="p-4 rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 text-indigo-600 mb-2">
                 <Clock className="w-4 h-4" />

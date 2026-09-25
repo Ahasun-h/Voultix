@@ -54,7 +54,7 @@ interface NavbarProps {
   onOpenAlerts: () => void;
   cardCount: number;
   accountCount: number;
-  totalLiquidNetWorth: number;
+  availableBalance: number;
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onResetData?: () => void;
@@ -80,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAlerts,
   cardCount,
   accountCount,
-  totalLiquidNetWorth,
+  availableBalance,
   activeTab,
   setActiveTab,
   onResetData,
@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const secondaryTabs = [
     { id: "income", label: "Income Hub", icon: TrendingUp, desc: "Salary & recurring inflows" },
-    { id: "loans", label: "Loans & Debts", icon: HandCoins, desc: "Borrowing, EMI & money lent" },
+    { id: "loans", label: "Loans & Money Lent", icon: HandCoins, desc: "Borrowing, EMI & money lent" },
     { id: "analytics", label: "Analytics & Trends", icon: PieChart, desc: "Visual breakdowns & cash flow" },
     { id: "ai_guide", label: "AI Spending Guide", icon: Compass, desc: "Smart saving & advice" },
     { id: "investment", label: "Investment Advisor", icon: Sparkles, desc: "Portfolio & growth" },
@@ -147,35 +147,31 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
                 Available Balance
               </span>
-              <span className="font-extrabold text-emerald-400 text-sm font-display tracking-tight whitespace-nowrap">
-                {isVaultUnlocked ? formatCurrency(totalLiquidNetWorth, currency) : "••••••••"}
+              <span
+                className={`font-extrabold text-sm font-display tracking-tight whitespace-nowrap ${
+                  availableBalance < 0 ? "text-rose-400" : "text-emerald-400"
+                }`}
+              >
+                {isVaultUnlocked ? formatCurrency(availableBalance, currency) : "••••••••"}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <button
                 type="button"
-                id="navbar-cards-pill-btn"
+                id="navbar-accounts-pill-btn"
                 onClick={() => setActiveTab("accounts")}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/60 transition-all text-[11px] font-semibold cursor-pointer active:scale-95"
-                title="View Linked Payment Cards"
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/60 transition-all text-[11px] font-semibold cursor-pointer active:scale-95"
+                title="View Cards & Accounts"
               >
                 <CreditCard className="w-3 h-3 text-indigo-400 shrink-0" />
                 <span>
-                  <strong className="text-white font-bold">{cardCount}</strong> Cards
+                  <strong className="text-white font-bold">{cardCount}</strong> cards
                 </span>
-              </button>
-
-              <button
-                type="button"
-                id="navbar-accounts-pill-btn"
-                onClick={() => setActiveTab("accounts")}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/60 transition-all text-[11px] font-semibold cursor-pointer active:scale-95"
-                title="View Linked Bank Accounts"
-              >
+                <span className="text-slate-600">•</span>
                 <Building2 className="w-3 h-3 text-teal-400 shrink-0" />
                 <span>
-                  <strong className="text-white font-bold">{accountCount}</strong> Accounts
+                  <strong className="text-white font-bold">{accountCount}</strong> accounts
                 </span>
               </button>
             </div>
@@ -206,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs cursor-pointer shrink-0"
                 title="Open AI Expense & Investment Advisor"
               >
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                 <span>AI Guide</span>
               </button>
             )}
@@ -223,8 +219,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title={
                 isVaultUnlocked
-                  ? "Vault is Unlocked. Click to activate Biometric Privacy Shield."
-                  : "Vault is Locked. Click to verify biometric credentials and reveal sensitive financial data."
+                  ? "Balances visible. Click to hide sensitive amounts."
+                  : "Balances hidden. Verify to show them again."
               }
             >
               {isVaultUnlocked ? (
@@ -370,7 +366,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                         >
                           <BellRing className="w-4 h-4 text-emerald-600" />
-                          <span>Push Notification Alerts</span>
+                          <span>Notification Settings</span>
                         </button>
                       )}
 
@@ -385,7 +381,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                         >
                           <Home className="w-4 h-4 text-slate-500" />
-                          <span>Home & Landing Site</span>
+                          <span>Home Page</span>
                         </button>
                       )}
 
@@ -401,7 +397,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                           >
                             <UserIcon className="w-4 h-4 text-slate-500" />
-                            <span>Switch / Link Account</span>
+                            <span>Switch Account</span>
                           </button>
                         )}
 
@@ -445,7 +441,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       id="navbar-admin-guest-btn"
                       onClick={onNavigateToAdmin}
                       className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-600 bg-slate-100/80 hover:bg-indigo-50 border border-slate-200/80 transition-all"
-                      title="Open Enterprise Administration Dashboard (/admin)"
+                      title="Open Admin Dashboard (/admin)"
                     >
                       <Shield className="w-3.5 h-3.5 text-indigo-500" />
                       <span>Admin</span>
@@ -520,7 +516,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {showMoreMenu && (
               <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 animate-in fade-in zoom-in-95">
                 <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Additional Financial Tools
+                  More tools
                 </div>
                 {secondaryTabs.map((tool) => {
                   const Icon = tool.icon;

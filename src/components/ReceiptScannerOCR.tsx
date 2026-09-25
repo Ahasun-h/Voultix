@@ -7,26 +7,16 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Plus,
   FileText,
-  Calendar,
-  CreditCard,
-  Tag,
-  Store,
-  DollarSign,
   ArrowRight,
   TrendingUp,
   TrendingDown,
-  Layers,
   FolderOpen,
   Trash2,
   ZoomIn,
   X,
   AlertTriangle,
-  HelpCircle,
-  Landmark,
-  ShieldAlert,
-  Check,
+  ChevronDown,
 } from "lucide-react";
 import {
   BudgetCategory,
@@ -34,6 +24,7 @@ import {
   IncomeRecord,
   IncomeCategory,
   BankAccount,
+  PaymentCard,
   OcrDraftRecord,
   OcrTransactionType,
 } from "../types";
@@ -43,6 +34,13 @@ import {
   SAMPLE_RECEIPTS,
 } from "../data/initialData";
 import { formatCurrency, generateSampleReceiptImage } from "../utils/finance";
+import {
+  DocumentVerificationEntry,
+  useVerificationForm,
+  validateVerificationForm,
+  buildExpensePayload,
+  buildIncomePayload,
+} from "./DocumentVerificationEntry";
 
 interface ReceiptScannerOCRProps {
   currency: string;
@@ -51,6 +49,7 @@ interface ReceiptScannerOCRProps {
   categories: BudgetCategory[];
   incomeCategories?: IncomeCategory[];
   bankAccounts?: BankAccount[];
+  cards?: PaymentCard[];
 }
 
 const DRAFTS_STORAGE_KEY = "voultix_ocr_drafts";
@@ -62,9 +61,11 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   categories = DEFAULT_CATEGORIES,
   incomeCategories = DEFAULT_INCOME_CATEGORIES,
   bankAccounts = [],
+  cards = [],
 }) => {
   // Navigation between Active Scanner Workspace and Saved Drafts Shelf
   const [activeTab, setActiveTab] = useState<"scan" | "drafts">("scan");
+  const [showSamples, setShowSamples] = useState(false);
 
   // Drafts state (persisted in localStorage)
   const [drafts, setDrafts] = useState<OcrDraftRecord[]>(() => {
@@ -99,23 +100,29 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   // If currently resolving an existing draft from the shelf, store its ID
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
 
-  // Extracted data state (editable prior to saving)
-  const [transactionType, setTransactionType] = useState<"expense" | "income">("expense");
-  const [merchantOrSource, setMerchantOrSource] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
-  const [totalAmount, setTotalAmount] = useState<number>(0);
-  const [taxAmount, setTaxAmount] = useState<number>(0);
-  const [category, setCategory] = useState<string>("Groceries");
-  const [paymentMethod, setPaymentMethod] = useState<string>("UPI / Digital Wallet");
-  const [depositAccountId, setDepositAccountId] = useState<string>(
-    bankAccounts[0]?.id || ""
-  );
-  const [extractedItems, setExtractedItems] = useState<{ name: string; quantity: number; price: number }[]>([]);
-  const [confidence, setConfidence] = useState<number>(0.92);
-  const [isDecided, setIsDecided] = useState<boolean>(true);
-  const [unresolvedFields, setUnresolvedFields] = useState<string[]>([]);
-  const [decisionReason, setDecisionReason] = useState<string>("");
-  const [summaryNote, setSummaryNote] = useState("");
+  // Verification form state — shared "Document Verification & Entry" component
+  // (also used by the Record Expense/Income modals on Overview & Daily Expenses)
+  const {
+    form: verificationForm,
+    patchForm,
+    resetForm,
+    derived: verificationDerived,
+  } = useVerificationForm({ categories, incomeCategories, bankAccounts, cards });
+  const {
+    selectedPaymentAccount,
+    expensePaymentMethod,
+    insufficientFunds,
+    resolvedIncomeCategory,
+  } = verificationDerived;
+
+  // Map an AI-detected payment method string to the closest linked account
+  const mapDetectedPaymentToAccount = (method?: string): string => {
+    if (!method || method === "Cash") return "";
+    if (method.includes("UPI") || method.includes("Wallet")) {
+      return bankAccounts.find((a) => a.type === "Digital Wallet")?.id || bankAccounts[0]?.id || "";
+    }
+    return bankAccounts.find((a) => a.type !== "Digital Wallet")?.id || bankAccounts[0]?.id || "";
+  };
 
   // Filter for drafts shelf
   const [draftsFilter, setDraftsFilter] = useState<"all" | "undecided" | "expense" | "income">("all");
@@ -128,22 +135,6 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Helper: Auto-switch default category when transaction type toggles
-  const handleTypeChange = (newType: "expense" | "income") => {
-    setTransactionType(newType);
-    if (newType === "expense") {
-      if (!categories.includes(category as BudgetCategory)) {
-        setCategory(categories[0] || "Groceries");
-      }
-    } else {
-      if (!incomeCategories.includes(category as IncomeCategory)) {
-        setCategory(incomeCategories[0] || "Salary");
-      }
-    }
-    // Remove transactionType from unresolved fields if present
-    setUnresolvedFields((prev) => prev.filter((f) => f !== "transactionType"));
-  };
 
   // Main OCR Processing Handler
   const processDocumentImage = async (imageBase64: string, sampleOverride?: (typeof SAMPLE_RECEIPTS)[0]) => {
@@ -200,19 +191,26 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
         }
 
         // Update working form state
-        setTransactionType(txType);
-        setMerchantOrSource(detectedMerchant);
-        setDate(detectedDate);
-        setTotalAmount(detectedAmount);
-        setTaxAmount(detectedTax);
-        setCategory(detectedCategory);
-        if (data.paymentMethod) setPaymentMethod(data.paymentMethod);
-        setExtractedItems(data.items || []);
-        setConfidence(detectedConfidence);
-        setIsDecided(confidentDecided);
-        setUnresolvedFields(missingFields);
-        setDecisionReason(detectedReason);
-        setSummaryNote(data.summary || `Scanned document: ${detectedMerchant}`);
+        patchForm({
+          transactionType: txType,
+          merchantOrSource: detectedMerchant,
+          date: detectedDate,
+          totalAmount: detectedAmount,
+          taxAmount: detectedTax,
+          category: detectedCategory,
+          extractedItems: data.items || [],
+          confidence: detectedConfidence,
+          isDecided: confidentDecided,
+          unresolvedFields: missingFields,
+          decisionReason: detectedReason,
+          notes: data.summary || `Scanned document: ${detectedMerchant}`,
+        });
+        if (data.paymentMethod) {
+          patchForm({
+            paymentMethod: data.paymentMethod,
+            paymentAccountId: mapDetectedPaymentToAccount(data.paymentMethod),
+          });
+        }
         setOcrSuccess(true);
 
         // Core Requirement: If AI cannot decide, put it into Drafts!
@@ -229,7 +227,8 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
             date: detectedDate,
             category: detectedCategory,
             paymentMethod: data.paymentMethod || "UPI / Digital Wallet",
-            depositAccountId: bankAccounts[0]?.id,
+            paymentAccountId: mapDetectedPaymentToAccount(data.paymentMethod),
+            depositAccountId: bankAccounts[0]?.id || cards[0]?.id,
             items: data.items || [],
             notes: data.summary || "",
             confidence: detectedConfidence,
@@ -347,19 +346,21 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
       items = fallbackData.items || [{ name: "Scanned document items", quantity: 1, price: amt }];
     }
 
-    setTransactionType(txType);
-    setMerchantOrSource(mName);
-    setDate(new Date().toISOString().split("T")[0]);
-    setTotalAmount(amt);
-    setTaxAmount(tax);
-    setCategory(cat);
-    setPaymentMethod(txType === "income" ? "Net Banking" : "UPI / Digital Wallet");
-    setExtractedItems(items);
-    setConfidence(decided ? 0.94 : 0.45);
-    setIsDecided(decided);
-    setUnresolvedFields(unresolved);
-    setDecisionReason(reason);
-    setSummaryNote(`Scanned document: ${mName}`);
+    patchForm({
+      transactionType: txType,
+      merchantOrSource: mName,
+      date: new Date().toISOString().split("T")[0],
+      totalAmount: amt,
+      taxAmount: tax,
+      category: cat,
+      paymentMethod: txType === "income" ? "Net Banking" : "UPI / Digital Wallet",
+      extractedItems: items,
+      confidence: decided ? 0.94 : 0.45,
+      isDecided: decided,
+      unresolvedFields: unresolved,
+      decisionReason: reason,
+      notes: `Scanned document: ${mName}`,
+    });
     setOcrSuccess(true);
 
     if (!decided) {
@@ -524,27 +525,38 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   const handleSaveAsDraft = () => {
     const draftId = currentDraftId || `draft-${Date.now()}`;
     const unresolved: string[] = [];
-    if (category === "Undecided" || !category) unresolved.push("category");
-    if (totalAmount <= 0) unresolved.push("totalAmount");
+    if (
+      verificationForm.transactionType === "expense" &&
+      (verificationForm.category === "Undecided" || !verificationForm.category)
+    )
+      unresolved.push("category");
+    if (verificationForm.totalAmount <= 0) unresolved.push("totalAmount");
 
     const draftRecord: OcrDraftRecord = {
       id: draftId,
       createdAt: new Date().toISOString(),
       documentImage: selectedImage || undefined,
-      transactionType,
-      merchantOrSource: merchantOrSource || "Unidentified",
-      amount: totalAmount,
-      taxAmount,
-      date,
-      category,
-      paymentMethod,
-      depositAccountId,
-      items: extractedItems,
-      notes: summaryNote,
-      confidence,
-      isDecided: unresolved.length === 0 && category !== "Undecided",
+      transactionType: verificationForm.transactionType,
+      merchantOrSource: verificationForm.merchantOrSource || "Unidentified",
+      amount: verificationForm.totalAmount,
+      taxAmount: verificationForm.taxAmount,
+      date: verificationForm.date,
+      category: verificationForm.category,
+      paymentMethod:
+        verificationForm.transactionType === "expense"
+          ? expensePaymentMethod
+          : verificationForm.paymentMethod,
+      paymentAccountId:
+        verificationForm.transactionType === "expense"
+          ? verificationForm.paymentAccountId
+          : undefined,
+      depositAccountId: verificationForm.depositAccountId,
+      items: verificationForm.extractedItems,
+      notes: verificationForm.notes,
+      confidence: verificationForm.confidence,
+      isDecided: unresolved.length === 0 && verificationForm.category !== "Undecided",
       unresolvedFields: unresolved,
-      decisionReason: decisionReason || "Saved manually to Drafts for review.",
+      decisionReason: verificationForm.decisionReason || "Saved manually to Drafts for review.",
       status: "draft",
     };
 
@@ -560,49 +572,30 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
 
   // Handler: Confirm & Add Resolved Transaction to Expense Log or Income Tracker
   const handleConfirmAndAdd = () => {
-    // Validation
-    if (!merchantOrSource.trim()) {
-      setOcrError("Please enter a merchant or payer name.");
-      return;
-    }
-    if (totalAmount <= 0) {
-      setOcrError("Please specify a valid total amount greater than 0.");
-      return;
-    }
-    if (category === "Undecided" || !category) {
-      setOcrError("Please assign a valid category for this transaction.");
+    const validationError = validateVerificationForm(
+      verificationForm,
+      verificationDerived,
+      currency
+    );
+    if (validationError) {
+      setOcrError(validationError);
       return;
     }
 
-    if (transactionType === "expense") {
+    if (verificationForm.transactionType === "expense") {
       onAddExpense({
-        merchantName: merchantOrSource,
-        date,
-        amount: totalAmount,
-        taxAmount,
-        category: category as BudgetCategory,
-        paymentMethod: paymentMethod as any,
-        items: extractedItems,
-        notes: summaryNote || `Receipt from ${merchantOrSource}`,
+        ...buildExpensePayload(verificationForm, verificationDerived),
         receiptImage: selectedImage || undefined,
       });
-    } else {
-      if (onAddIncome) {
-        onAddIncome(
-          {
-            sourceName: merchantOrSource,
-            amount: totalAmount,
-            date,
-            frequency: "One-Time",
-            category: category as IncomeCategory,
-            isRecurring: false,
-            destinationAccountId: depositAccountId || undefined,
-            notes: summaryNote || `Document income from ${merchantOrSource}`,
-            receivedDate: date,
-          },
-          depositAccountId
-        );
-      }
+    } else if (onAddIncome) {
+      onAddIncome(
+        {
+          ...buildIncomePayload(verificationForm, verificationDerived),
+          notes:
+            verificationForm.notes || `Document income from ${verificationForm.merchantOrSource}`,
+        },
+        verificationForm.depositAccountId || undefined
+      );
     }
 
     // If this was an existing draft, remove it from drafts!
@@ -614,14 +607,11 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
     setOcrSuccess(false);
     setSelectedImage(null);
     setCurrentDraftId(null);
-    setMerchantOrSource("");
-    setTotalAmount(0);
-    setTaxAmount(0);
-    setExtractedItems([]);
+    resetForm();
     setOcrNotice({
       type: "success",
       title: "Transaction Confirmed & Logged! 🎉",
-      message: `Successfully recorded ${formatCurrency(totalAmount, currency)} under ${transactionType.toUpperCase()} ➔ ${category}.`,
+      message: `Successfully recorded ${formatCurrency(verificationForm.totalAmount, currency)} under ${verificationForm.transactionType.toUpperCase()} ➔ ${verificationForm.transactionType === "expense" ? verificationForm.category : resolvedIncomeCategory}.`,
     });
   };
 
@@ -629,20 +619,29 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   const handleOpenDraftForResolution = (draft: OcrDraftRecord) => {
     setCurrentDraftId(draft.id);
     setSelectedImage(draft.documentImage || null);
-    setTransactionType(draft.transactionType === "income" ? "income" : "expense");
-    setMerchantOrSource(draft.merchantOrSource === "Unidentified" ? "" : draft.merchantOrSource);
-    setDate(draft.date || new Date().toISOString().split("T")[0]);
-    setTotalAmount(draft.amount || 0);
-    setTaxAmount(draft.taxAmount || 0);
-    setCategory(draft.category || (draft.transactionType === "income" ? "Salary" : "Groceries"));
-    setPaymentMethod(draft.paymentMethod || "UPI / Digital Wallet");
-    if (draft.depositAccountId) setDepositAccountId(draft.depositAccountId);
-    setExtractedItems(draft.items || []);
-    setConfidence(draft.confidence || 0.7);
-    setIsDecided(draft.isDecided);
-    setUnresolvedFields(draft.unresolvedFields || []);
-    setDecisionReason(draft.decisionReason || "Loaded from Drafts shelf.");
-    setSummaryNote(draft.notes || "");
+    patchForm({
+      transactionType: draft.transactionType === "income" ? "income" : "expense",
+      merchantOrSource: draft.merchantOrSource === "Unidentified" ? "" : draft.merchantOrSource,
+      date: draft.date || new Date().toISOString().split("T")[0],
+      totalAmount: draft.amount || 0,
+      taxAmount: draft.taxAmount || 0,
+      category: draft.category || (draft.transactionType === "income" ? "Salary" : "Groceries"),
+      paymentMethod: draft.paymentMethod || "UPI / Digital Wallet",
+      paymentAccountId: draft.paymentAccountId || bankAccounts[0]?.id || "",
+      extractedItems: draft.items || [],
+      confidence: draft.confidence || 0.7,
+      isDecided: draft.isDecided,
+      unresolvedFields: draft.unresolvedFields || [],
+      decisionReason: draft.decisionReason || "Loaded from Drafts shelf.",
+      notes: draft.notes || "",
+    });
+    if (
+      draft.depositAccountId &&
+      (bankAccounts.some((a) => a.id === draft.depositAccountId) ||
+        cards.some((c) => c.id === draft.depositAccountId))
+    ) {
+      patchForm({ depositAccountId: draft.depositAccountId });
+    }
     setOcrSuccess(true);
     setOcrError(null);
 
@@ -681,13 +680,13 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-500 to-indigo-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-xs">
               <Camera className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-xl font-extrabold font-display text-slate-900 tracking-tight flex items-center gap-2">
                 <span>Receipt & Document OCR</span>
-                <span className="text-xs px-2.5 py-0.5 font-bold uppercase tracking-wider bg-purple-100 text-purple-800 rounded-full border border-purple-200">
+                <span className="text-xs px-2.5 py-0.5 font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
                   Multimodal AI
                 </span>
               </h2>
@@ -711,7 +710,7 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <Camera className="w-3.5 h-3.5 text-purple-600" />
+            <Camera className="w-3.5 h-3.5 text-emerald-600" />
             <span>Document Scanner</span>
           </button>
 
@@ -735,19 +734,34 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
         </div>
       </div>
 
-      {/* QUICK TEST SAMPLES BAR (Always accessible in scanner mode) */}
+      {/* QUICK TEST SAMPLES BAR (collapsed by default in scanner mode) */}
       {activeTab === "scan" && (
         <div className="pt-4 pb-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-indigo-500" />
-              1-Click Intelligent Test Samples:
-            </span>
-            <span className="text-[11px] text-slate-400">Try expenses, income slips, or draft triggers</span>
-          </div>
+          <button
+            type="button"
+            id="toggle-sample-receipts-btn"
+            onClick={() => setShowSamples(!showSamples)}
+            className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 hover:text-emerald-600 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{showSamples ? "Hide sample receipts" : "Try a sample receipt"}</span>
+            <ChevronDown
+              className={`w-3 h-3 transition-transform duration-200 ${showSamples ? "rotate-180" : ""}`}
+            />
+          </button>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {SAMPLE_RECEIPTS.map((sample) => {
+          {showSamples && (
+            <>
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-2 mt-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-indigo-500" />
+                  1-Click Intelligent Test Samples:
+                </span>
+                <span className="text-[11px] text-slate-400">Try expenses, income slips, or draft triggers</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                {SAMPLE_RECEIPTS.map((sample) => {
               const isIncome = sample.transactionType === "income";
               const isDraft = !sample.isDecided;
               return (
@@ -786,13 +800,15 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
                       {sample.numericAmount > 0 ? formatCurrency(sample.numericAmount, currency) : "Unknown"}
                     </span>
                   </div>
-                  <div className="text-[11px] font-bold truncate mt-1 text-slate-800 group-hover:text-indigo-600">
+                  <div className="text-[11px] font-bold truncate mt-1 text-slate-800 group-hover:text-emerald-600">
                     {sample.category}
                   </div>
                 </button>
               );
             })}
-          </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -972,352 +988,29 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
 
           {/* Right Column: Interactive AI Classification & Manual Resolution Form */}
           <div className="lg:col-span-7 flex flex-col justify-between">
-            <div className="space-y-4">
-              {/* Header Status Bar */}
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-sm text-slate-900">Document Verification & Entry</span>
-                  {ocrSuccess && (
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        isDecided
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {isDecided ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
-                      {isDecided ? "AI Decided" : "Draft (Needs Input)"}
-                    </span>
-                  )}
-                </div>
-
-                {selectedImage && !isProcessing && (
+            <DocumentVerificationEntry
+              currency={currency}
+              categories={categories}
+              incomeCategories={incomeCategories}
+              bankAccounts={bankAccounts}
+              cards={cards}
+              form={verificationForm}
+              onChange={patchForm}
+              onConfirm={handleConfirmAndAdd}
+              onSaveDraft={handleSaveAsDraft}
+              showStatusBadge={ocrSuccess}
+              headerExtra={
+                selectedImage && !isProcessing ? (
                   <button
                     onClick={() => processDocumentImage(selectedImage)}
                     className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3" /> Re-scan Document
                   </button>
-                )}
-              </div>
+                ) : undefined
+              }
+            />
 
-              {/* Transaction Type Segmented Toggle (Expense vs Income) */}
-              <div className="bg-slate-100/90 p-1 rounded-2xl flex items-center border border-slate-200">
-                <button
-                  type="button"
-                  id="tx-type-expense-btn"
-                  onClick={() => handleTypeChange("expense")}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                    transactionType === "expense"
-                      ? "bg-white text-rose-700 shadow-xs border border-rose-100"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <TrendingDown className={`w-3.5 h-3.5 ${transactionType === "expense" ? "text-rose-600" : "text-slate-400"}`} />
-                  <span>Expense (Money Out)</span>
-                </button>
-
-                <button
-                  type="button"
-                  id="tx-type-income-btn"
-                  onClick={() => handleTypeChange("income")}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                    transactionType === "income"
-                      ? "bg-white text-emerald-700 shadow-xs border border-emerald-100"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <TrendingUp className={`w-3.5 h-3.5 ${transactionType === "income" ? "text-emerald-600" : "text-slate-400"}`} />
-                  <span>Income (Money In)</span>
-                </button>
-              </div>
-
-              {/* Form Fields Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Merchant / Payer Name */}
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                    {transactionType === "expense" ? "Merchant / Store / Vendor" : "Employer / Client / Payer"}
-                  </label>
-                  <div className="relative">
-                    <Store className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      id="ocr-merchant-name-input"
-                      value={merchantOrSource}
-                      placeholder={transactionType === "expense" ? "e.g. Nature's Basket" : "e.g. Acme Corp / TechClient"}
-                      onChange={(e) => setMerchantOrSource(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Date */}
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                    Transaction Date
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="date"
-                      id="ocr-transaction-date-input"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Total Amount */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      Total Amount ({currency}) *
-                    </label>
-                    {totalAmount <= 0 && unresolvedFields.includes("totalAmount") && (
-                      <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded">
-                        Required
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={`flex rounded-xl bg-slate-50 border focus-within:ring-2 focus-within:ring-indigo-500 focus-within:bg-white overflow-hidden transition-all ${
-                      totalAmount <= 0 && unresolvedFields.includes("totalAmount")
-                        ? "border-amber-400 ring-1 ring-amber-300"
-                        : "border-slate-200"
-                    }`}
-                  >
-                    <span className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100/90 border-r border-slate-200 flex items-center justify-center shrink-0 font-mono">
-                      {currency}
-                    </span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      id="ocr-total-amount-input"
-                      value={totalAmount || ""}
-                      placeholder="0.00"
-                      onChange={(e) => {
-                        setTotalAmount(Number(e.target.value) || 0);
-                        setUnresolvedFields((prev) => prev.filter((f) => f !== "totalAmount"));
-                      }}
-                      className="w-full px-3 py-2 text-xs font-bold text-slate-900 bg-transparent focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Category (DYNAMICALLY switches based on Expense vs Income) */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {transactionType === "expense" ? "Expense Budget Category *" : "Income Category *"}
-                    </label>
-                    {(category === "Undecided" || unresolvedFields.includes("category")) && (
-                      <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded flex items-center gap-0.5">
-                        <AlertTriangle className="w-2.5 h-2.5" /> Please Decide
-                      </span>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <select
-                      id="ocr-category-select"
-                      value={category}
-                      onChange={(e) => {
-                        setCategory(e.target.value);
-                        setUnresolvedFields((prev) => prev.filter((f) => f !== "category"));
-                      }}
-                      className={`w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all ${
-                        category === "Undecided" || unresolvedFields.includes("category")
-                          ? "bg-amber-50/70 border-2 border-amber-400 text-amber-900"
-                          : "bg-slate-50 border border-slate-200 text-slate-900"
-                      }`}
-                    >
-                      {category === "Undecided" && (
-                        <option value="Undecided">⚠️ Undecided (Select Category)</option>
-                      )}
-                      {transactionType === "expense"
-                        ? categories.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))
-                        : incomeCategories.map((ic) => (
-                            <option key={ic} value={ic}>
-                              {ic}
-                            </option>
-                          ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Tax / Deductions */}
-                {transactionType === "expense" ? (
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                      Tax / GST / VAT ({currency})
-                    </label>
-                    <div className="flex rounded-xl bg-slate-50 border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:bg-white overflow-hidden">
-                      <span className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100/90 border-r border-slate-200 flex items-center justify-center shrink-0 font-mono">
-                        {currency}
-                      </span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={taxAmount || ""}
-                        placeholder="0.00"
-                        onChange={(e) => setTaxAmount(Number(e.target.value) || 0)}
-                        className="w-full px-3 py-2 text-xs font-medium text-slate-800 bg-transparent focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                      Deposit Into Account
-                    </label>
-                    <div className="relative">
-                      <Landmark className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                      <select
-                        value={depositAccountId}
-                        onChange={(e) => setDepositAccountId(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-                      >
-                        {bankAccounts.length > 0 ? (
-                          bankAccounts.map((acc) => (
-                            <option key={acc.id} value={acc.id}>
-                              {acc.name} ({acc.bankName || acc.institution})
-                            </option>
-                          ))
-                        ) : (
-                          <option value="">Default Checking Account</option>
-                        )}
-                      </select>
-                    </div>
-                  </div>
-                )}
-
-                {/* Payment Method */}
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                    {transactionType === "expense" ? "Payment Method" : "Disbursement Method"}
-                  </label>
-                  <div className="relative">
-                    <CreditCard className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <select
-                      value={paymentMethod}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-                    >
-                      <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
-                      <option value="Credit Card">Credit Card</option>
-                      <option value="Debit Card">Debit Card</option>
-                      <option value="Net Banking">Net Banking / Wire</option>
-                      <option value="Direct Deposit">Direct Deposit</option>
-                      <option value="Cash">Cash</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Itemized Line Items List */}
-              {extractedItems.length > 0 && (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      Line Items / Breakdown ({extractedItems.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExtractedItems((prev) => [
-                          ...prev,
-                          { name: "Additional line item", quantity: 1, price: 100 },
-                        ])
-                      }
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                    >
-                      + Add Item
-                    </button>
-                  </div>
-                  <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50/70 space-y-1.5 text-xs">
-                    {extractedItems.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="flex justify-between items-center px-2 py-1 bg-white rounded-lg border border-slate-100"
-                      >
-                        <span className="text-slate-800 font-medium">
-                          {item.name} {item.quantity > 1 ? `× ${item.quantity}` : ""}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 font-mono">
-                            {formatCurrency(item.price, currency)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExtractedItems((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-slate-300 hover:text-rose-500 p-0.5"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Action Footer */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <span className="text-xs text-slate-500 text-center sm:text-left">
-                {totalAmount > 0 && category !== "Undecided" ? (
-                  <>
-                    Will log <strong>{formatCurrency(totalAmount, currency)}</strong> as{" "}
-                    <strong>{transactionType.toUpperCase()}</strong> in <strong>{category}</strong>
-                  </>
-                ) : (
-                  <span className="text-amber-600 flex items-center gap-1 font-semibold">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Complete amount and category to finalize
-                  </span>
-                )}
-              </span>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                {/* Save to Drafts Button */}
-                <button
-                  type="button"
-                  id="ocr-save-as-draft-btn"
-                  onClick={handleSaveAsDraft}
-                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  title="Save this scan to drafts to complete later"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Save Draft</span>
-                </button>
-
-                {/* Finalize & Confirm Button */}
-                <button
-                  id="confirm-add-expense-btn"
-                  type="button"
-                  disabled={totalAmount <= 0 || !merchantOrSource || category === "Undecided"}
-                  onClick={handleConfirmAndAdd}
-                  className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all ${
-                    totalAmount > 0 && merchantOrSource && category !== "Undecided"
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-98"
-                      : "bg-slate-200 text-slate-400 cursor-not-allowed"
-                  }`}
-                >
-                  <Check className="w-4 h-4" />
-                  <span>
-                    Confirm & Log {transactionType === "income" ? "Income" : "Expense"}
-                  </span>
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -1497,7 +1190,7 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
 
       {/* -------------------- LIGHTBOX IMAGE ZOOM MODAL -------------------- */}
       {lightboxImage && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
           <div className="relative max-w-2xl w-full bg-slate-900 rounded-3xl overflow-hidden border border-slate-700 shadow-2xl p-4 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 text-white">
               <span className="font-bold text-sm">Original Scanned Document</span>

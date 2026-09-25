@@ -183,7 +183,7 @@ export function calculateFinancialHealth(
 
   // Total liquid emergency reserve & bank balances
   const emergencyAccount = accounts.find((a) => a.type === "Emergency Fund");
-  const emergencyReserve = emergencyAccount ? emergencyAccount.balance : 50000;
+  const emergencyReserve = emergencyAccount ? emergencyAccount.balance : 0;
   const totalBankBalances = accounts.reduce((acc, a) => acc + a.balance, 0);
 
   // Total money lent to others (active receivables)
@@ -295,7 +295,10 @@ export function calculateSafeToSpendDaily(
   let statusColor = "emerald";
   let advice = "Your spending velocity is well within healthy bounds. Keep maintaining this pace!";
 
-  if (remainingDiscretionary <= 0) {
+  if (totalIncome === 0) {
+    statusColor = "slate";
+    advice = "No active income recorded. Add your salary or income streams in the Income tab to calculate safe daily spend.";
+  } else if (remainingDiscretionary <= 0) {
     status = "Over Budget Alert";
     statusColor = "rose";
     advice = "Discretionary funds are depleted for this cycle. Limit all further spending strictly to essential survival.";
@@ -385,7 +388,7 @@ export function generateIncomeAllocationBlueprint(
   totalIncome: number,
   ruleType: "50_30_20" | "70_20_10" | "zero_based" = "50_30_20"
 ): IncomeAllocationBlueprint {
-  const safeIncome = Math.max(1000, totalIncome);
+  const safeIncome = Math.max(0, totalIncome);
 
   if (ruleType === "70_20_10") {
     return {

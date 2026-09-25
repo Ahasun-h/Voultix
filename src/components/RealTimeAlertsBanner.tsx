@@ -210,7 +210,7 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
 
             {/* Footer */}
             <div className="p-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs">
-              <span className="text-slate-500 font-medium">Auto-scanned via Gemini AI Budget Monitor</span>
+              <span className="text-slate-500 font-medium">Checked automatically against your budgets</span>
               <button
                 onClick={() => {
                   onClose();

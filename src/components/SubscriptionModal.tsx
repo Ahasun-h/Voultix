@@ -39,7 +39,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden relative max-h-[90dvh] flex flex-col my-auto animate-in fade-in zoom-in-95 duration-200">
         {/* Header Ribbon */}
-        <div className="bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
+        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
@@ -132,11 +132,11 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
             className={`rounded-2xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
               isPro
                 ? "border-amber-400 bg-amber-50/40 ring-2 ring-amber-400 shadow-md"
-                : "border-indigo-200 bg-linear-to-b from-indigo-50/50 to-white shadow-sm hover:border-indigo-300"
+                : "border-indigo-200 bg-gradient-to-b from-indigo-50/50 to-white shadow-sm hover:border-indigo-300"
             }`}
           >
             {/* Best Value Badge */}
-            <div className="absolute top-0 right-0 bg-linear-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-[9px] uppercase tracking-wider px-3 py-1 rounded-bl-xl shadow-xs">
+            <div className="absolute top-0 right-0 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-[9px] uppercase tracking-wider px-3 py-1 rounded-bl-xl shadow-xs">
               Recommended
             </div>
 

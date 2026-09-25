@@ -92,14 +92,14 @@ export const FinancialHealthScore: React.FC<FinancialHealthScoreProps> = ({
               <ShieldCheck className="w-4 h-4" />
             </div>
             <h2 className="text-xl font-extrabold font-display text-slate-900 tracking-tight">
-              Executive Health & Automatic Ratios
+              Health Ratios
             </h2>
             <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100/80">
               Real-time
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1.5 max-w-xl leading-relaxed">
-            Continuous autonomous analysis of your savings rate, debt-to-income (DTI) ratio, liquid runway, and asset allocations.
+            Continuous analysis of your savings rate, debt-to-income (DTI) ratio, emergency runway, and asset mix.
           </p>
         </div>
 
