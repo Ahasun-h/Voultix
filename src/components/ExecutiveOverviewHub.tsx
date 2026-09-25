@@ -19,6 +19,7 @@ import {
   CreditCard,
   Building2,
   ChevronRight,
+  ChevronDown,
   SlidersHorizontal,
   HandCoins,
   Compass,
@@ -34,6 +35,7 @@ import {
   BudgetCategory,
   TransactionType,
   IncomeRecord,
+  IncomeCategory,
   BankLoan,
   MoneyLentRecord,
 } from "../types";
@@ -56,6 +58,7 @@ interface ExecutiveOverviewHubProps {
   onOpenCardsAccounts: () => void;
   onNavigateToTab: (tab: string) => void;
   onAddManualExpense: (expense: Omit<ExpenseRecord, "id">) => void;
+  onAddIncome?: (income: Omit<IncomeRecord, "id">, creditAccountId?: string) => void;
   categories: BudgetCategory[];
 }
 
@@ -75,10 +78,15 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
   onOpenCardsAccounts,
   onNavigateToTab,
   onAddManualExpense,
+  onAddIncome,
   categories,
 }) => {
-  // Quick Add Expense Modal State
+  // Quick Add Modal State (Supports both Expense & Income)
   const [showQuickAddModal, setShowQuickAddModal] = useState(false);
+  const [quickModalMode, setQuickModalMode] = useState<"expense" | "income">("expense");
+  const [showHealthRatios, setShowHealthRatios] = useState(false);
+
+  // Expense form state
   const [activeQuickType, setActiveQuickType] = useState<TransactionType>("expense");
   const [merchantName, setMerchantName] = useState("");
   const [amount, setAmount] = useState<number | "">("");
@@ -93,11 +101,18 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
   );
   const [quickLoanName, setQuickLoanName] = useState("");
 
+  // Income form state
+  const [quickIncomeSource, setQuickIncomeSource] = useState("");
+  const [quickIncomeAmount, setQuickIncomeAmount] = useState<number | "">("");
+  const [quickIncomeCategory, setQuickIncomeCategory] = useState<IncomeCategory>("Salary");
+  const [quickIncomeAccountId, setQuickIncomeAccountId] = useState<string>(accounts[0]?.id || "");
+  const [quickIncomeNotes, setQuickIncomeNotes] = useState("");
+
   // Budget calculations
   const totalEstimated = budgetItems.reduce((acc, b) => acc + b.estimated, 0);
   const totalActual = budgetItems.reduce((acc, b) => acc + b.actual, 0);
   const budgetSpentPct = totalEstimated > 0 ? Math.round((totalActual / totalEstimated) * 100) : 0;
-  const netSurplus = userProfile.monthlySalary - totalActual;
+  const netSurplus = (metrics.monthlyIncome || userProfile.monthlySalary) - totalActual;
   const remainingBudget = totalEstimated - totalActual;
 
   // Top spending categories sorted by actual spend
@@ -105,8 +120,32 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
     .sort((a, b) => b.actual - a.actual)
     .slice(0, 4);
 
-  // Recent 5 expenses
-  const recentExpenses = [...expenses].slice(0, 5);
+  // Recent 6 combined transactions (Expenses & Incomes)
+  const recentTransactions = [
+    ...expenses.map((e) => ({
+      id: e.id,
+      title: e.merchantName,
+      amount: e.amount,
+      date: e.date,
+      category: e.category,
+      paymentOrAccount: e.paymentMethod,
+      isIncome: false,
+    })),
+    ...incomes.map((i) => {
+      const acc = accounts.find((a) => a.id === i.destinationAccountId);
+      return {
+        id: i.id,
+        title: i.sourceName,
+        amount: i.amount,
+        date: i.date,
+        category: i.category,
+        paymentOrAccount: acc ? acc.name : "Cash / Direct",
+        isIncome: true,
+      };
+    }),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 6);
 
   const handleQuickAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,6 +193,32 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
     setShowQuickAddModal(false);
   };
 
+  const handleQuickIncomeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickIncomeAmount || Number(quickIncomeAmount) <= 0 || !quickIncomeSource.trim()) return;
+
+    if (onAddIncome) {
+      onAddIncome(
+        {
+          sourceName: quickIncomeSource.trim(),
+          amount: Number(quickIncomeAmount),
+          date: date || new Date().toISOString().split("T")[0],
+          frequency: "One-Time",
+          category: quickIncomeCategory,
+          destinationAccountId: quickIncomeAccountId || undefined,
+          isRecurring: false,
+          notes: quickIncomeNotes.trim() || undefined,
+        },
+        quickIncomeAccountId || undefined
+      );
+    }
+
+    setShowQuickAddModal(false);
+    setQuickIncomeSource("");
+    setQuickIncomeAmount("");
+    setQuickIncomeNotes("");
+  };
+
   // Executive Net Worth & Multi-Hub Calculations
   const totalBankBalances = accounts.reduce((s, a) => s + a.balance, 0);
   const totalLentReceivable = moneyLent
@@ -193,12 +258,16 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
         </div>
 
         {/* Primary Action Buttons (Responsive 3-Column on Mobile, Flex on Tablet/Desktop) */}
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full md:w-auto">
+        {/* Primary 1-Tap Daily Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full md:w-auto">
           <button
             type="button"
             id="quick-add-expense-hero-btn"
-            onClick={() => setShowQuickAddModal(true)}
-            className="flex items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer min-h-[42px]"
+            onClick={() => {
+              setQuickModalMode("expense");
+              setShowQuickAddModal(true);
+            }}
+            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[42px]"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span className="truncate">Add Expense</span>
@@ -206,41 +275,44 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
 
           <button
             type="button"
-            id="quick-scan-receipt-hero-btn"
-            onClick={() => onNavigateToTab("ocr_scanner")}
-            className="flex items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 font-bold text-xs active:scale-95 transition-all cursor-pointer min-h-[42px]"
+            id="quick-add-income-hero-btn"
+            onClick={() => {
+              setQuickModalMode("income");
+              setShowQuickAddModal(true);
+            }}
+            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[42px]"
           >
-            <Camera className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span className="truncate">Scan Receipt</span>
+            <TrendingUp className="w-4 h-4 shrink-0" />
+            <span className="truncate">Add Income</span>
           </button>
 
           <button
             type="button"
-            id="quick-ai-advisor-hero-btn"
-            onClick={onOpenAdvisor}
-            className="flex items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs active:scale-95 transition-all cursor-pointer min-h-[42px]"
+            id="quick-scan-receipt-hero-btn"
+            onClick={() => onNavigateToTab("ocr_scanner")}
+            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 font-bold text-xs active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[42px]"
           >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="truncate">AI Advisor</span>
+            <Camera className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span className="truncate">Scan Receipt</span>
           </button>
         </div>
       </div>
 
-      {/* CONSOLIDATED NET WORTH & CAPITAL POSITION BANNER */}
+      {/* AVAILABLE CASH & CAPITAL POSITION BANNER */}
       <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-6 sm:p-7 shadow-xl border border-slate-700/80 relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                <Landmark className="w-3.5 h-3.5" />
-                Comprehensive Net Worth
+                <Wallet className="w-3.5 h-3.5" />
+                Available Liquid Cash
               </span>
               <span className="text-[10px] text-slate-400 hidden sm:inline">
-                (Bank Balances + Money Lent) - (Credit Cards + Bank Loans)
+                Across {accounts.length} linked bank accounts
               </span>
             </div>
             <div className="text-3xl sm:text-4xl font-black font-display tracking-tight text-white">
-              {isVaultUnlocked ? formatCurrency(consolidatedNetWorth, currency) : "••••••••"}
+              {isVaultUnlocked ? formatCurrency(totalBankBalances, currency) : "••••••••"}
             </div>
             <div className="flex flex-wrap items-center gap-3 sm:gap-6 mt-3 text-xs text-slate-300">
               <span className="flex items-center gap-1.5">
@@ -249,7 +321,12 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-400" />
-                Total Liabilities: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalLiabilities, currency) : "••••"}</strong>
+                Liabilities: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalLiabilities, currency) : "••••"}</strong>
+              </span>
+              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/10 text-[11px]">
+                Net Worth: <strong className={consolidatedNetWorth >= 0 ? "text-emerald-400 font-bold" : "text-slate-300 font-bold"}>
+                  {isVaultUnlocked ? formatCurrency(consolidatedNetWorth, currency) : "••••"}
+                </strong>
               </span>
             </div>
           </div>
@@ -335,16 +412,44 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
         </div>
       </div>
 
-      {/* 2. EXECUTIVE FINANCIAL HEALTH STRIP */}
-      <FinancialHealthScore
-        metrics={metrics}
-        currency={currency}
-        cardCount={cards.length}
-        accountCount={accounts.length}
-        isVaultUnlocked={isVaultUnlocked}
-        onOpenAdvisor={onOpenAdvisor}
-        onOpenCardsAccounts={onOpenCardsAccounts}
-      />
+      {/* 2. FINANCIAL HEALTH STRIP (Collapsible for cleaner daily experience) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Financial Health Score: </span>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+              metrics.healthScore >= 70 ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+            }`}>
+              {metrics.healthScore}/100 • {metrics.scoreRating}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            id="toggle-health-ratios-btn"
+            onClick={() => setShowHealthRatios(!showHealthRatios)}
+            className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer flex items-center gap-1"
+          >
+            <span>{showHealthRatios ? "Hide Health Ratios" : "View Ratios & Insights"}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showHealthRatios ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+
+        {showHealthRatios && (
+          <div className="animate-in fade-in duration-200">
+            <FinancialHealthScore
+              metrics={metrics}
+              currency={currency}
+              cardCount={cards.length}
+              accountCount={accounts.length}
+              isVaultUnlocked={isVaultUnlocked}
+              onOpenAdvisor={onOpenAdvisor}
+              onOpenCardsAccounts={onOpenCardsAccounts}
+            />
+          </div>
+        )}
+      </div>
 
       {/* 3. BALANCED 2-COLUMN COMMAND CENTER GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -508,40 +613,61 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
               </button>
             </div>
 
-            {/* List of Recent Transactions */}
+            {/* List of Recent Combined Transactions */}
             <div className="mt-4 space-y-2.5">
-              {recentExpenses.length === 0 ? (
+              {recentTransactions.length === 0 ? (
                 <div className="text-center py-10 text-slate-400">
                   <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500 mb-2" />
-                  <p className="text-xs font-bold text-slate-700">No Expenses Recorded</p>
-                  <p className="text-[11px] text-slate-400 mt-1">Scan a receipt to start tracking.</p>
+                  <p className="text-xs font-bold text-slate-700">No Activity Recorded</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Add your daily expenses or income to start tracking.</p>
                 </div>
               ) : (
-                recentExpenses.map((exp) => (
+                recentTransactions.map((tx) => (
                   <div
-                    key={exp.id}
+                    key={tx.id}
                     className="p-3 rounded-xl bg-slate-50/70 hover:bg-slate-50 border border-slate-100 transition-all flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-100/70 text-emerald-800 flex items-center justify-center shrink-0 font-bold text-xs">
-                        {exp.merchantName.charAt(0).toUpperCase()}
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
+                          tx.isIncome
+                            ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                            : "bg-slate-100 text-slate-700 border border-slate-200"
+                        }`}
+                      >
+                        {tx.isIncome ? (
+                          <TrendingUp className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          tx.title.charAt(0).toUpperCase()
+                        )}
                       </div>
                       <div className="truncate">
-                        <div className="font-bold text-slate-900 truncate">{exp.merchantName}</div>
+                        <div className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                          <span>{tx.title}</span>
+                          {tx.isIncome && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              Income
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                          <span>{exp.category}</span>
+                          <span>{tx.category}</span>
                           <span>•</span>
-                          <span>{exp.date}</span>
+                          <span>{tx.date}</span>
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="font-black text-slate-900 font-mono">
-                        {isVaultUnlocked ? formatCurrency(exp.amount, currency) : "••••"}
+                      <div
+                        className={`font-black font-mono ${
+                          tx.isIncome ? "text-emerald-600" : "text-slate-900"
+                        }`}
+                      >
+                        {tx.isIncome ? "+" : "-"} {isVaultUnlocked ? formatCurrency(tx.amount, currency) : "••••"}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-medium truncate max-w-[80px]">
-                        {exp.paymentMethod}
+                      <div className="text-[10px] text-slate-400 font-medium truncate max-w-[90px]">
+                        {tx.paymentOrAccount}
                       </div>
                     </div>
                   </div>
@@ -563,16 +689,30 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
         </div>
       </div>
 
-      {/* QUICK ADD EXPENSE MODAL */}
+      {/* QUICK ADD ACTIVITY MODAL (Expense & Income) */}
       {showQuickAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+            {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                  <Plus className="w-4 h-4" />
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold ${
+                    quickModalMode === "expense"
+                      ? "bg-rose-100 text-rose-700"
+                      : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
+                  {quickModalMode === "expense" ? <Plus className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
                 </div>
-                <h3 className="text-base font-extrabold text-slate-900">Record Financial Outflow</h3>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    {quickModalMode === "expense" ? "Record Expense" : "Record Income"}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {quickModalMode === "expense" ? "Log money spent or outflow" : "Log money received or salary"}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -583,210 +723,354 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
               </button>
             </div>
 
-            {/* Outflow Type Selector */}
-            <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-xl my-3 text-[11px] font-semibold">
+            {/* Quick Mode Switcher */}
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setActiveQuickType("expense")}
-                className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                  activeQuickType === "expense"
-                    ? "bg-white text-emerald-700 shadow-xs font-bold"
+                onClick={() => setQuickModalMode("expense")}
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                  quickModalMode === "expense"
+                    ? "bg-rose-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                Purchase
+                <Plus className="w-3.5 h-3.5" />
+                <span>- Record Expense</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveQuickType("cash_withdrawal")}
-                className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                  activeQuickType === "cash_withdrawal"
-                    ? "bg-white text-amber-700 shadow-xs font-bold"
+                onClick={() => setQuickModalMode("income")}
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                  quickModalMode === "income"
+                    ? "bg-emerald-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                ATM Cash
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveQuickType("credit_card_payment")}
-                className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                  activeQuickType === "credit_card_payment"
-                    ? "bg-white text-cyan-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Card Bill
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveQuickType("loan_payment")}
-                className={`py-1.5 px-1 rounded-lg transition-all text-center ${
-                  activeQuickType === "loan_payment"
-                    ? "bg-white text-purple-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Loan / EMI
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>+ Record Income</span>
               </button>
             </div>
 
-            <form onSubmit={handleQuickAddSubmit} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {activeQuickType === "expense" && "Merchant / Store Name"}
-                  {activeQuickType === "cash_withdrawal" && "ATM / Branch Location"}
-                  {activeQuickType === "credit_card_payment" && "Payment Reference"}
-                  {activeQuickType === "loan_payment" && "Lender / Loan Name"}
-                </label>
-                <input
-                  type="text"
-                  placeholder={
-                    activeQuickType === "expense"
-                      ? "e.g. Supermarket, Shell Petrol, Uber"
-                      : activeQuickType === "cash_withdrawal"
-                      ? "e.g. Chase ATM, Branch Counter"
-                      : activeQuickType === "credit_card_payment"
-                      ? "e.g. Monthly Card Settlement"
-                      : "e.g. Home Loan EMI, Vehicle Loan"
-                  }
-                  value={activeQuickType === "loan_payment" ? quickLoanName : merchantName}
-                  onChange={(e) => {
-                    if (activeQuickType === "loan_payment") {
-                      setQuickLoanName(e.target.value);
-                    } else {
-                      setMerchantName(e.target.value);
-                    }
-                  }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-medium"
-                />
-              </div>
+            {/* EXPENSE FORM */}
+            {quickModalMode === "expense" ? (
+              <form onSubmit={handleQuickAddSubmit} className="space-y-3.5 text-xs">
+                {/* Outflow Type Selector */}
+                <div className="grid grid-cols-4 gap-1 p-1 bg-slate-50 border border-slate-200/80 rounded-xl text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuickType("expense")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                      activeQuickType === "expense"
+                        ? "bg-white text-rose-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Purchase
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuickType("cash_withdrawal")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                      activeQuickType === "cash_withdrawal"
+                        ? "bg-white text-amber-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    ATM Cash
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuickType("credit_card_payment")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                      activeQuickType === "credit_card_payment"
+                        ? "bg-white text-cyan-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Card Bill
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuickType("loan_payment")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center ${
+                      activeQuickType === "loan_payment"
+                        ? "bg-white text-purple-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Loan / EMI
+                  </button>
+                </div>
 
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Amount ({currency}) *</label>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {activeQuickType === "expense" && "Merchant / Store Name"}
+                    {activeQuickType === "cash_withdrawal" && "ATM / Branch Location"}
+                    {activeQuickType === "credit_card_payment" && "Payment Reference"}
+                    {activeQuickType === "loan_payment" && "Lender / Loan Name"}
+                  </label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text"
                     required
-                    placeholder="0.00"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-bold"
+                    placeholder={
+                      activeQuickType === "expense"
+                        ? "e.g. Supermarket, Shell Petrol, Uber"
+                        : activeQuickType === "cash_withdrawal"
+                        ? "e.g. Chase ATM, Branch Counter"
+                        : activeQuickType === "credit_card_payment"
+                        ? "e.g. Monthly Card Settlement"
+                        : "e.g. Home Loan EMI, Vehicle Loan"
+                    }
+                    value={activeQuickType === "loan_payment" ? quickLoanName : merchantName}
+                    onChange={(e) => {
+                      if (activeQuickType === "loan_payment") {
+                        setQuickLoanName(e.target.value);
+                      } else {
+                        setMerchantName(e.target.value);
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-900 font-medium"
                   />
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Amount ({currency}) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="0.00"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-900 font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800"
+                    />
+                  </div>
+                </div>
+
+                {activeQuickType === "expense" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Category</label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value as BudgetCategory)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
+                      >
+                        {categories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
+                      <select
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value as any)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
+                      >
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Debit Card">Debit Card</option>
+                        <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Net Banking">Net Banking</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Source Bank Account for Cash, Card Payment, or Loan Payment */}
+                {(activeQuickType === "cash_withdrawal" ||
+                  activeQuickType === "credit_card_payment" ||
+                  activeQuickType === "loan_payment") && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Debit From Bank Account</label>
+                    {accounts.length > 0 ? (
+                      <select
+                        value={quickAccountId}
+                        onChange={(e) => setQuickAccountId(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
+                      >
+                        {accounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.institution || acc.name} - {acc.accountNumberMask} (Bal: {formatCurrency(acc.balance, currency)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg">
+                        No bank accounts registered.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Target Credit Card for Credit Card Bill */}
+                {activeQuickType === "credit_card_payment" && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Apply Payment To Card</label>
+                    {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').length > 0 ? (
+                      <select
+                        value={quickTargetCardId}
+                        onChange={(e) => setQuickTargetCardId(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 font-medium bg-white"
+                      >
+                        {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} {c.cardMask} (Due: {formatCurrency(c.currentBalance, currency)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg">
+                        No credit cards registered.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickAddModal(false)}
+                    className="px-4 py-2 text-slate-500 hover:text-slate-800 font-bold transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    Confirm & Record Expense
+                  </button>
+                </div>
+              </form>
+            ) : (
+              /* INCOME FORM */
+              <form onSubmit={handleQuickIncomeSubmit} className="space-y-3.5 text-xs">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Date</label>
+                  <label className="block font-bold text-slate-700 mb-1">Income Source / Payer *</label>
                   <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
+                    type="text"
+                    required
+                    placeholder="e.g. Monthly Salary, Freelance Client, Dividend"
+                    value={quickIncomeSource}
+                    onChange={(e) => setQuickIncomeSource(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-medium"
                   />
                 </div>
-              </div>
 
-              {activeQuickType === "expense" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Amount ({currency}) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="0.00"
+                      value={quickIncomeAmount}
+                      onChange={(e) => setQuickIncomeAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Date Received</label>
+                    <input
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Category</label>
                     <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as BudgetCategory)}
+                      value={quickIncomeCategory}
+                      onChange={(e) => setQuickIncomeCategory(e.target.value as IncomeCategory)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
                     >
-                      {categories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
+                      <option value="Salary">Salary</option>
+                      <option value="Freelance">Freelance</option>
+                      <option value="Business">Business</option>
+                      <option value="Investment">Investment</option>
+                      <option value="Rental">Rental</option>
+                      <option value="Gift">Gift</option>
+                      <option value="Dividends">Dividends</option>
+                      <option value="Other">Other</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
-                    <select
-                      value={paymentMethod}
-                      onChange={(e) => setPaymentMethod(e.target.value as any)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
-                    >
-                      <option value="Credit Card">Credit Card</option>
-                      <option value="Debit Card">Debit Card</option>
-                      <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
-                      <option value="Cash">Cash</option>
-                      <option value="Net Banking">Net Banking</option>
-                    </select>
+                    <label className="block font-bold text-slate-700 mb-1">Deposit Into Account</label>
+                    {accounts.length > 0 ? (
+                      <select
+                        value={quickIncomeAccountId}
+                        onChange={(e) => setQuickIncomeAccountId(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
+                      >
+                        <option value="">Direct Cash / External</option>
+                        {accounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.name} ({acc.accountNumberMask})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        disabled
+                        value="Direct Cash (No accounts)"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-500"
+                      />
+                    )}
                   </div>
                 </div>
-              )}
 
-              {/* Source Bank Account for Cash, Card Payment, or Loan Payment */}
-              {(activeQuickType === "cash_withdrawal" ||
-                activeQuickType === "credit_card_payment" ||
-                activeQuickType === "loan_payment") && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Debit From Bank Account</label>
-                  {accounts.length > 0 ? (
-                    <select
-                      value={quickAccountId}
-                      onChange={(e) => setQuickAccountId(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
-                    >
-                      {accounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.institution || acc.name} - {acc.accountNumberMask} (Bal: {formatCurrency(acc.balance, currency)})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg">
-                      No bank accounts registered.
-                    </p>
-                  )}
+                  <label className="block font-bold text-slate-700 mb-1">Notes (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Project bonus, March client retainer"
+                    value={quickIncomeNotes}
+                    onChange={(e) => setQuickIncomeNotes(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
+                  />
                 </div>
-              )}
 
-              {/* Target Credit Card for Credit Card Bill */}
-              {activeQuickType === "credit_card_payment" && (
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Apply Payment To Card</label>
-                  {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').length > 0 ? (
-                    <select
-                      value={quickTargetCardId}
-                      onChange={(e) => setQuickTargetCardId(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 font-medium bg-white"
-                    >
-                      {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} {c.cardMask} (Due: {formatCurrency(c.currentBalance, currency)})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg">
-                      No credit cards registered.
-                    </p>
-                  )}
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickAddModal(false)}
+                    className="px-4 py-2 text-slate-500 hover:text-slate-800 font-bold transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    Confirm & Record Income
+                  </button>
                 </div>
-              )}
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowQuickAddModal(false)}
-                  className="px-4 py-2 text-slate-500 hover:text-slate-800 font-bold transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-                >
-                  Confirm & Record
-                </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
       )}

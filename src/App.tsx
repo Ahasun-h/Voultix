@@ -8,6 +8,7 @@ import {
   INITIAL_ALERTS,
   DEFAULT_FINANCIAL_HEALTH,
   DEFAULT_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
   INITIAL_INCOMES,
   INITIAL_LOANS,
   INITIAL_MONEY_LENT,
@@ -91,6 +92,7 @@ import {
   subscribeMoneyLent,
   saveMoneyLentToFirestore,
   deleteMoneyLentFromFirestore,
+  clearAllUserFirestoreData,
   subscribeAuthUser,
   logoutUser,
 } from "./services/firebase";
@@ -193,18 +195,57 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<any>(null); // Firebase auth user
   const [showLoginRegisterModal, setShowLoginRegisterModal] = useState<boolean>(false); // User Auth Modal (Email/Google/Apple)
   const [showPushNotificationModal, setShowPushNotificationModal] = useState<boolean>(false); // PC & Mobile Push Center
-  const [currency, setCurrency] = useState<string>("₹");
+  const [currency, setCurrency] = useState<string>(() => {
+    try {
+      return localStorage.getItem("voultix_currency") || "₹";
+    } catch {
+      return "₹";
+    }
+  });
   const [showCurrencyModal, setShowCurrencyModal] = useState<boolean>(false); // Currency setup modal
   const [showAiAdvisorDrawer, setShowAiAdvisorDrawer] = useState<boolean>(false);
+  const [showResetDataModal, setShowResetDataModal] = useState<boolean>(false); // Clear All User Data confirmation modal
   const [activeTab, setActiveTab] = useState<string>("overview");
   const [firebaseUserId, setFirebaseUserId] = useState<string>("user-1");
   const [firebaseConnected, setFirebaseConnected] = useState<boolean>(false);
 
-  // Financial Data State
-  const [budgetItems, setBudgetItems] = useState<BudgetItem[]>(INITIAL_BUDGET_ITEMS);
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(INITIAL_EXPENSES);
-  const [cards, setCards] = useState<PaymentCard[]>(INITIAL_CARDS);
-  const [accounts, setAccounts] = useState<BankAccount[]>(INITIAL_ACCOUNTS);
+  // Financial Data State (with localStorage persistence)
+  const [budgetItems, setBudgetItems] = useState<BudgetItem[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_budget_items");
+      return cached ? JSON.parse(cached) : INITIAL_BUDGET_ITEMS;
+    } catch {
+      return INITIAL_BUDGET_ITEMS;
+    }
+  });
+
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_expenses");
+      return cached ? JSON.parse(cached) : INITIAL_EXPENSES;
+    } catch {
+      return INITIAL_EXPENSES;
+    }
+  });
+
+  const [cards, setCards] = useState<PaymentCard[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_cards");
+      return cached ? JSON.parse(cached) : INITIAL_CARDS;
+    } catch {
+      return INITIAL_CARDS;
+    }
+  });
+
+  const [accounts, setAccounts] = useState<BankAccount[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_accounts");
+      return cached ? JSON.parse(cached) : INITIAL_ACCOUNTS;
+    } catch {
+      return INITIAL_ACCOUNTS;
+    }
+  });
+
   const [alerts, setAlerts] = useState<BudgetAlert[]>(INITIAL_ALERTS);
 
   // Multi-source Life Incomes State
@@ -265,6 +306,37 @@ export default function App() {
       console.warn("Could not request push permission:", e);
     }
   };
+
+  // Sync state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_currency", currency);
+    } catch {}
+  }, [currency]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_accounts", JSON.stringify(accounts));
+    } catch {}
+  }, [accounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_cards", JSON.stringify(cards));
+    } catch {}
+  }, [cards]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_expenses", JSON.stringify(expenses));
+    } catch {}
+  }, [expenses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_budget_items", JSON.stringify(budgetItems));
+    } catch {}
+  }, [budgetItems]);
 
   useEffect(() => {
     try {
@@ -399,12 +471,13 @@ export default function App() {
         });
         unsubs.push(unsubUser);
 
+        const isDataSeeded = localStorage.getItem("voultix_seeded_initial_data") === "true";
+
         // 2. Subscribe to Budgets
         const unsubBudgets = subscribeBudgets(uid, (remoteBudgets) => {
           if (remoteBudgets && remoteBudgets.length > 0) {
             setBudgetItems(remoteBudgets);
-          } else {
-            // Seed initial budgets
+          } else if (!isDataSeeded) {
             INITIAL_BUDGET_ITEMS.forEach((b) => saveBudgetItemToFirestore(uid, b));
           }
         });
@@ -414,9 +487,10 @@ export default function App() {
         const unsubExpenses = subscribeExpenses(uid, (remoteExpenses) => {
           if (remoteExpenses && remoteExpenses.length > 0) {
             setExpenses(remoteExpenses);
-          } else {
-            // Seed initial expenses
+          } else if (!isDataSeeded) {
             INITIAL_EXPENSES.forEach((e) => saveExpenseToFirestore(uid, e));
+          } else {
+            setExpenses([]);
           }
         });
         unsubs.push(unsubExpenses);
@@ -425,8 +499,10 @@ export default function App() {
         const unsubCards = subscribeCards(uid, (remoteCards) => {
           if (remoteCards && remoteCards.length > 0) {
             setCards(remoteCards);
-          } else {
+          } else if (!isDataSeeded) {
             INITIAL_CARDS.forEach((c) => saveCardToFirestore(uid, c));
+          } else {
+            setCards([]);
           }
         });
         unsubs.push(unsubCards);
@@ -435,8 +511,10 @@ export default function App() {
         const unsubAccounts = subscribeAccounts(uid, (remoteAccounts) => {
           if (remoteAccounts && remoteAccounts.length > 0) {
             setAccounts(remoteAccounts);
-          } else {
+          } else if (!isDataSeeded) {
             INITIAL_ACCOUNTS.forEach((a) => saveAccountToFirestore(uid, a));
+          } else {
+            setAccounts([]);
           }
         });
         unsubs.push(unsubAccounts);
@@ -445,8 +523,10 @@ export default function App() {
         const unsubIncomes = subscribeIncomes(uid, (remoteIncomes) => {
           if (remoteIncomes && remoteIncomes.length > 0) {
             setIncomes(remoteIncomes);
-          } else {
+          } else if (!isDataSeeded) {
             INITIAL_INCOMES.forEach((inc) => saveIncomeToFirestore(uid, inc));
+          } else {
+            setIncomes([]);
           }
         });
         unsubs.push(unsubIncomes);
@@ -455,8 +535,10 @@ export default function App() {
         const unsubLoans = subscribeLoans(uid, (remoteLoans) => {
           if (remoteLoans && remoteLoans.length > 0) {
             setBankLoans(remoteLoans);
-          } else {
+          } else if (!isDataSeeded) {
             INITIAL_LOANS.forEach((l) => saveLoanToFirestore(uid, l));
+          } else {
+            setBankLoans([]);
           }
         });
         unsubs.push(unsubLoans);
@@ -465,11 +547,15 @@ export default function App() {
         const unsubMoneyLent = subscribeMoneyLent(uid, (remoteLent) => {
           if (remoteLent && remoteLent.length > 0) {
             setMoneyLent(remoteLent);
-          } else {
+          } else if (!isDataSeeded) {
             INITIAL_MONEY_LENT.forEach((m) => saveMoneyLentToFirestore(uid, m));
+          } else {
+            setMoneyLent([]);
           }
         });
         unsubs.push(unsubMoneyLent);
+
+        localStorage.setItem("voultix_seeded_initial_data", "true");
       } catch (err) {
         console.warn("Firebase initialization warning (using local fallback state):", err);
       }
@@ -499,19 +585,70 @@ export default function App() {
     () => bankLoans.filter(l => l.status === "Active").reduce((sum, l) => sum + l.outstandingBalance, 0),
     [bankLoans]
   );
-  const totalLiquidNetWorth = (totalAccountBalances + totalMoneyLentReceivable) - (totalDebtBalance + totalBankLoansDebt);
+  // Dynamically derived monthly income (reflects active income streams or profile salary)
+  const effectiveMonthlyIncome = useMemo(() => {
+    if (incomes.length > 0) {
+      return incomes.reduce((sum, inc) => {
+        let mult = 1;
+        if (inc.frequency === "Bi-Weekly") mult = 2.16;
+        else if (inc.frequency === "Weekly") mult = 4.33;
+        else if (inc.frequency === "Quarterly") mult = 0.33;
+        else if (inc.frequency === "Annual") mult = 1 / 12;
+        else if (inc.frequency === "One-Time") mult = 1;
+        return sum + inc.amount * mult;
+      }, 0);
+    }
+    return userProfile.monthlySalary || 0;
+  }, [incomes, userProfile.monthlySalary]);
 
   // Real-time calculation of Financial Health & Ratios
   const calculatedMetrics: FinancialHealthMetrics = useMemo(() => {
     return calculateFinancialHealth(
-      userProfile.monthlySalary,
+      effectiveMonthlyIncome,
       budgetItems,
       cards,
       accounts,
       bankLoans,
       moneyLent
     );
-  }, [userProfile.monthlySalary, budgetItems, cards, accounts, bankLoans, moneyLent]);
+  }, [effectiveMonthlyIncome, budgetItems, cards, accounts, bankLoans, moneyLent]);
+
+  // Handler: Full User Data Reset (Clean Slate for fresh testing)
+  const handleResetAllUserData = () => {
+    setExpenses([]);
+    setIncomes([]);
+    setCards([]);
+    setAccounts([]);
+    setBankLoans([]);
+    setMoneyLent([]);
+    setAlerts([]);
+    setBudgetItems((prev) => prev.map((item) => ({ ...item, actual: 0 })));
+
+    localStorage.setItem("voultix_seeded_initial_data", "true");
+    localStorage.setItem("voultix_expenses", JSON.stringify([]));
+    localStorage.setItem("voultix_incomes", JSON.stringify([]));
+    localStorage.setItem("voultix_cards", JSON.stringify([]));
+    localStorage.setItem("voultix_accounts", JSON.stringify([]));
+    localStorage.setItem("voultix_bank_loans", JSON.stringify([]));
+    localStorage.setItem("voultix_money_lent", JSON.stringify([]));
+    localStorage.setItem("voultix_ocr_drafts", JSON.stringify([]));
+    localStorage.setItem(
+      "voultix_budget_items",
+      JSON.stringify(budgetItems.map((b) => ({ ...b, actual: 0 })))
+    );
+
+    if (firebaseUserId) {
+      clearAllUserFirestoreData(firebaseUserId).catch(console.warn);
+    }
+
+    setShowResetDataModal(false);
+
+    triggerPushNotification({
+      title: "Account Reset Complete 🔄",
+      body: "All personal finance records, accounts, and cards have been reset to a fresh zero-balance state.",
+      category: "budget",
+    });
+  };
 
   // Handler: Confirm Currency Setup
   const handleConfirmCurrency = async (newCurrency: string) => {
@@ -623,17 +760,23 @@ export default function App() {
             return card;
           })
         );
-      } else if (newExpense.paymentMethod === "Debit Card" || newExpense.paymentMethod === "Net Banking") {
-        setAccounts((prev) =>
-          prev.map((acc) => {
+      } else if (
+        newExpense.paymentMethod === "Debit Card" ||
+        newExpense.paymentMethod === "Net Banking" ||
+        newExpense.paymentMethod === "UPI / Digital Wallet" ||
+        Boolean(newExpense.accountId)
+      ) {
+        setAccounts((prev) => {
+          if (prev.length === 0) return prev;
+          return prev.map((acc) => {
             if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
               const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
               saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
               return updated;
             }
             return acc;
-          })
-        );
+          });
+        });
       }
     }
 
@@ -907,11 +1050,12 @@ export default function App() {
       console.warn("Firebase income add error:", e)
     );
 
-    // If creditAccountId specified, deposit money into bank account
-    if (creditAccountId) {
+    // If creditAccountId specified or destinationAccountId set, deposit money into bank account
+    const targetAccountId = creditAccountId || newIncome.destinationAccountId;
+    if (targetAccountId) {
       setAccounts((prev) =>
         prev.map((acc) => {
-          if (acc.id === creditAccountId) {
+          if (acc.id === targetAccountId) {
             const updated = { ...acc, balance: acc.balance + newIncome.amount };
             saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
             return updated;
@@ -1231,9 +1375,10 @@ export default function App() {
         onOpenAlerts={() => setShowAlertsDrawer(true)}
         cardCount={cards.length}
         accountCount={accounts.length}
-        totalLiquidNetWorth={totalLiquidNetWorth}
+        totalLiquidNetWorth={(accounts.reduce((s, a) => s + a.balance, 0) + moneyLent.filter(m => m.status !== "Settled").reduce((s, m) => s + m.remainingBalance, 0)) - (cards.filter(c => c.cardType === "Credit" || c.type === "credit").reduce((s, c) => s + c.currentBalance, 0) + bankLoans.filter(l => l.status === "Active").reduce((s, l) => s + l.outstandingBalance, 0))}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        onResetData={() => setShowResetDataModal(true)}
       />
 
       {/* Real-time Budget Alerts Banner (Positioned beneath Navbar) */}
@@ -1331,6 +1476,7 @@ export default function App() {
             onOpenCardsAccounts={() => setActiveTab("accounts")}
             onNavigateToTab={(tab) => setActiveTab(tab)}
             onAddManualExpense={handleAddExpense}
+            onAddIncome={handleAddIncome}
             categories={DEFAULT_CATEGORIES}
           />
         )}
@@ -1388,16 +1534,22 @@ export default function App() {
             <ReceiptScannerOCR
               currency={currency}
               onAddExpense={handleAddExpense}
+              onAddIncome={handleAddIncome}
               categories={DEFAULT_CATEGORIES}
+              incomeCategories={DEFAULT_INCOME_CATEGORIES}
+              bankAccounts={accounts}
             />
 
             {/* Recent Daily Scans Log */}
             <DailyExpensesLog
               expenses={expenses}
+              incomes={incomes}
               currency={currency}
               isVaultUnlocked={isVaultUnlocked}
               onDeleteExpense={handleDeleteExpense}
               onAddManualExpense={handleAddExpense}
+              onAddIncome={handleAddIncome}
+              onDeleteIncome={handleDeleteIncome}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
               bankAccounts={accounts}
@@ -1412,7 +1564,7 @@ export default function App() {
           <div>
             <BudgetPlanner
               budgetItems={budgetItems}
-              salary={userProfile.monthlySalary}
+              salary={effectiveMonthlyIncome}
               currency={currency}
               isVaultUnlocked={isVaultUnlocked}
               onUpdateBudgetItem={handleUpdateBudgetItem}
@@ -1424,7 +1576,7 @@ export default function App() {
 
             {/* Salary Breakdown Formula */}
             <SalaryAllocationRule
-              currentSalary={userProfile.monthlySalary}
+              currentSalary={effectiveMonthlyIncome}
               currency={currency}
               budgetItems={budgetItems}
               isVaultUnlocked={isVaultUnlocked}
@@ -1433,15 +1585,18 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 7: Daily Expenses Log */}
+        {/* Tab 7: Daily Activity & Cash Flow Log */}
         {activeTab === "daily_expenses" && (
           <div>
             <DailyExpensesLog
               expenses={expenses}
+              incomes={incomes}
               currency={currency}
               isVaultUnlocked={isVaultUnlocked}
               onDeleteExpense={handleDeleteExpense}
               onAddManualExpense={handleAddExpense}
+              onAddIncome={handleAddIncome}
+              onDeleteIncome={handleDeleteIncome}
               onOpenOcrScanner={() => setActiveTab("ocr_scanner")}
               categories={DEFAULT_CATEGORIES}
               bankAccounts={accounts}
@@ -1514,7 +1669,7 @@ export default function App() {
       {/* Native Mobile Bottom App Navigation Bar (Mobile Screens < md) */}
       <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 pb-safe shadow-[0_-4px_25px_rgba(0,0,0,0.08)]">
         <div className="grid grid-cols-5 h-16 items-center px-1">
-          {/* Tab 1: Overview */}
+          {/* Tab 1: Overview / Home */}
           <button
             type="button"
             id="mobile-bottom-tab-overview"
@@ -1529,10 +1684,44 @@ export default function App() {
             }`}
           >
             <LayoutDashboard className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Overview</span>
+            <span className="text-[10px] tracking-tight">Home</span>
           </button>
 
-          {/* Tab 2: Budget */}
+          {/* Tab 2: Daily Activity (Expenses & Incomes) */}
+          <button
+            type="button"
+            id="mobile-bottom-tab-activity"
+            onClick={() => {
+              setActiveTab("daily_expenses");
+              setShowMobileMoreSheet(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 transition-all ${
+              activeTab === "daily_expenses" && !showMobileMoreSheet
+                ? "text-emerald-600 font-bold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
+            }`}
+          >
+            <Receipt className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px] tracking-tight">Activity</span>
+          </button>
+
+          {/* Center Hero Tab: OCR Scanner */}
+          <div className="flex justify-center -mt-5">
+            <button
+              type="button"
+              id="mobile-bottom-tab-scan"
+              onClick={() => {
+                setActiveTab("ocr_scanner");
+                setShowMobileMoreSheet(false);
+              }}
+              className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform cursor-pointer"
+              title="Scan Receipt with Gemini OCR"
+            >
+              <Camera className="w-6 h-6" />
+            </button>
+          </div>
+
+          {/* Tab 3: Monthly Budget Planner */}
           <button
             type="button"
             id="mobile-bottom-tab-budget"
@@ -1550,48 +1739,14 @@ export default function App() {
             <span className="text-[10px] tracking-tight">Budget</span>
           </button>
 
-          {/* Center Hero Tab: OCR Scanner */}
-          <div className="flex justify-center -mt-5">
-            <button
-              type="button"
-              id="mobile-bottom-tab-scan"
-              onClick={() => {
-                setActiveTab("ocr_scanner");
-                setShowMobileMoreSheet(false);
-              }}
-              className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform"
-              title="Scan Receipt with Gemini OCR"
-            >
-              <Camera className="w-6 h-6" />
-            </button>
-          </div>
-
-          {/* Tab 3: Daily Expenses */}
-          <button
-            type="button"
-            id="mobile-bottom-tab-expenses"
-            onClick={() => {
-              setActiveTab("daily_expenses");
-              setShowMobileMoreSheet(false);
-            }}
-            className={`flex flex-col items-center justify-center py-1 transition-all ${
-              activeTab === "daily_expenses" && !showMobileMoreSheet
-                ? "text-emerald-600 font-bold"
-                : "text-slate-500 hover:text-slate-800 font-medium"
-            }`}
-          >
-            <Receipt className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Expenses</span>
-          </button>
-
-          {/* Tab 4: More / Hub */}
+          {/* Tab 4: More Tools / Hub */}
           <button
             type="button"
             id="mobile-bottom-tab-more"
             onClick={() => setShowMobileMoreSheet(!showMobileMoreSheet)}
             className={`flex flex-col items-center justify-center py-1 transition-all ${
               showMobileMoreSheet
-                ? "text-indigo-600 font-bold"
+                ? "text-emerald-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
@@ -1858,6 +2013,7 @@ export default function App() {
         budgetItems={budgetItems}
         bankAccounts={accounts}
         cards={cards}
+        currency={currency}
         onConfirmSweep={handleMonthEndSweep}
       />
 
@@ -1897,6 +2053,43 @@ export default function App() {
         userProfile={userProfile}
         onAuthSuccess={handleAuthSuccess}
       />
+
+      {/* Clear All User Data Confirmation Modal */}
+      {showResetDataModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-4 mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black font-display text-slate-900 text-center">
+              Clear All User Data & Start Fresh?
+            </h3>
+            <p className="text-xs text-slate-600 mt-2 text-center leading-relaxed">
+              This will wipe all existing daily expenses, income streams, payment cards, bank accounts, and loans, setting your portfolio to a fresh zero-balance state.
+            </p>
+            <div className="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800">
+              💡 <strong>Tester / Fresh Start Mode:</strong> After clearing, you can link brand-new cards and bank accounts with 0 balance, record income (e.g. 60,000 Tk), and plan your monthly budget from scratch.
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setShowResetDataModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="confirm-reset-all-data-btn"
+                onClick={handleResetAllUserData}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-colors cursor-pointer active:scale-95"
+              >
+                Yes, Clear All Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* PC and Mobile Web Push Notification Center */}
       <PushNotificationManager

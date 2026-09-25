@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Calendar,
   Receipt,
@@ -15,18 +15,32 @@ import {
   DollarSign,
   Layers,
   ArrowUpRight,
-  ShieldAlert
+  ArrowDownRight,
+  ShieldAlert,
+  TrendingUp,
+  Briefcase
 } from "lucide-react";
-import { ExpenseRecord, BudgetCategory, BankAccount, PaymentCard, TransactionType } from "../types";
+import {
+  ExpenseRecord,
+  BudgetCategory,
+  BankAccount,
+  PaymentCard,
+  TransactionType,
+  IncomeRecord,
+  IncomeCategory
+} from "../types";
 import { formatCurrency } from "../utils/finance";
 import { AdMobBanner } from "./AdMobBanner";
 
 interface DailyExpensesLogProps {
   expenses: ExpenseRecord[];
+  incomes?: IncomeRecord[];
   currency: string;
   isVaultUnlocked: boolean;
   onDeleteExpense: (id: string) => void;
   onAddManualExpense: (expense: Omit<ExpenseRecord, "id">) => void;
+  onAddIncome?: (income: Omit<IncomeRecord, "id">, creditAccountId?: string) => void;
+  onDeleteIncome?: (id: string) => void;
   onOpenOcrScanner: () => void;
   categories: BudgetCategory[];
   bankAccounts?: BankAccount[];
@@ -36,24 +50,32 @@ interface DailyExpensesLogProps {
 
 export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
   expenses,
+  incomes = [],
   currency,
   isVaultUnlocked,
   onDeleteExpense,
   onAddManualExpense,
+  onAddIncome,
+  onDeleteIncome,
   onOpenOcrScanner,
   categories,
   bankAccounts = [],
   cards = [],
   userTier = "free",
 }) => {
+  // Navigation & View Mode: All Transactions, Expenses Only, or Incomes Only
+  const [viewMode, setViewMode] = useState<"all" | "expenses" | "incomes">("all");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedType, setSelectedType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [viewReceiptModal, setViewReceiptModal] = useState<ExpenseRecord | null>(null);
 
-  // Manual Add Modal
+  // Manual Add Modal State (Supports both Expense & Income)
   const [showManualAdd, setShowManualAdd] = useState(false);
+  const [modalMode, setModalMode] = useState<"expense" | "income">("expense");
+
+  // Expense form state
   const [activeTransactionType, setActiveTransactionType] = useState<TransactionType>("expense");
   const [manualMerchant, setManualMerchant] = useState("");
   const [manualAmount, setManualAmount] = useState<number>(0);
@@ -69,7 +91,35 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
   );
   const [manualLoanName, setManualLoanName] = useState<string>("");
 
-  // Filtering
+  // Income form state
+  const [manualIncomeSource, setManualIncomeSource] = useState("");
+  const [manualIncomeAmount, setManualIncomeAmount] = useState<number>(0);
+  const [manualIncomeCategory, setManualIncomeCategory] = useState<IncomeCategory>("Salary");
+  const [manualIncomeDate, setManualIncomeDate] = useState(new Date().toISOString().split("T")[0]);
+  const [manualIncomeAccountId, setManualIncomeAccountId] = useState<string>(bankAccounts[0]?.id || "");
+  const [manualIncomeNotes, setManualIncomeNotes] = useState("");
+
+  // Sync selectors when accounts or cards change
+  useEffect(() => {
+    if (!selectedAccountId && bankAccounts.length > 0) {
+      setSelectedAccountId(bankAccounts[0].id);
+    }
+    if (!manualIncomeAccountId && bankAccounts.length > 0) {
+      setManualIncomeAccountId(bankAccounts[0].id);
+    }
+  }, [bankAccounts, selectedAccountId, manualIncomeAccountId]);
+
+  useEffect(() => {
+    if (!selectedCardId && cards.length > 0) {
+      setSelectedCardId(cards[0].id);
+    }
+    const creditCard = cards.find((c) => c.cardType === "Credit" || c.type === "credit");
+    if (!selectedTargetCardId && creditCard) {
+      setSelectedTargetCardId(creditCard.id);
+    }
+  }, [cards, selectedCardId, selectedTargetCardId]);
+
+  // Filtering Expenses
   const filteredExpenses = expenses.filter((exp) => {
     const matchesDate = !selectedDate || exp.date === selectedDate;
     const matchesCategory = selectedCategory === "all" || exp.category === selectedCategory;
@@ -83,7 +133,23 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
     return matchesDate && matchesCategory && matchesType && matchesSearch;
   });
 
-  // Calculate Breakdown KPIs
+  // Filtering Incomes
+  const filteredIncomes = incomes.filter((inc) => {
+    const matchesDate = !selectedDate || inc.date === selectedDate;
+    const matchesSearch =
+      !searchQuery ||
+      inc.sourceName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      inc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (inc.notes && inc.notes.toLowerCase().includes(searchQuery.toLowerCase()));
+    return matchesDate && matchesSearch;
+  });
+
+  // Summary Metrics
+  const totalExpenseAmount = filteredExpenses.reduce((acc, e) => acc + e.amount, 0);
+  const totalIncomeAmount = filteredIncomes.reduce((acc, i) => acc + i.amount, 0);
+  const netDailyCashFlow = totalIncomeAmount - totalExpenseAmount;
+
+  // Breakdown KPIs for Expenses
   const kpis = React.useMemo(() => {
     let regularExpenses = 0;
     let cashWithdrawals = 0;
@@ -102,18 +168,75 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
     return { regularExpenses, cashWithdrawals, creditCardPayments, loanPayments, total };
   }, [filteredExpenses]);
 
+  // Unified Activity Item structure for chronological daily feed
+  interface ActivityItem {
+    id: string;
+    kind: "expense" | "income";
+    title: string;
+    amount: number;
+    category: string;
+    paymentOrAccount: string;
+    date: string;
+    notes?: string;
+    txType?: TransactionType;
+    loanName?: string;
+    receiptImage?: string;
+    items?: any[];
+    rawExpense?: ExpenseRecord;
+    rawIncome?: IncomeRecord;
+  }
+
+  const activityItems: ActivityItem[] = [];
+
+  if (viewMode === "all" || viewMode === "expenses") {
+    filteredExpenses.forEach((exp) => {
+      activityItems.push({
+        id: exp.id,
+        kind: "expense",
+        title: exp.merchantName,
+        amount: exp.amount,
+        category: exp.category,
+        paymentOrAccount: exp.paymentMethod,
+        date: exp.date,
+        notes: exp.notes,
+        txType: exp.transactionType,
+        loanName: exp.loanName,
+        receiptImage: exp.receiptImage,
+        items: exp.items,
+        rawExpense: exp,
+      });
+    });
+  }
+
+  if (viewMode === "all" || viewMode === "incomes") {
+    filteredIncomes.forEach((inc) => {
+      const targetAcc = bankAccounts.find((a) => a.id === inc.destinationAccountId);
+      activityItems.push({
+        id: inc.id,
+        kind: "income",
+        title: inc.sourceName,
+        amount: inc.amount,
+        category: inc.category,
+        paymentOrAccount: targetAcc ? `${targetAcc.name}` : "Cash / Direct",
+        date: inc.date,
+        notes: inc.notes,
+        rawIncome: inc,
+      });
+    });
+  }
+
   // Group by Date for clean timeline view
-  const groupedByDate: Record<string, ExpenseRecord[]> = {};
-  filteredExpenses.forEach((exp) => {
-    if (!groupedByDate[exp.date]) {
-      groupedByDate[exp.date] = [];
+  const groupedByDate: Record<string, ActivityItem[]> = {};
+  activityItems.forEach((item) => {
+    if (!groupedByDate[item.date]) {
+      groupedByDate[item.date] = [];
     }
-    groupedByDate[exp.date].push(exp);
+    groupedByDate[item.date].push(item);
   });
 
   const sortedDates = Object.keys(groupedByDate).sort((a, b) => b.localeCompare(a));
 
-  const handleCreateManual = () => {
+  const handleCreateManualExpense = () => {
     if (manualAmount <= 0) return;
 
     let finalMerchant = manualMerchant.trim();
@@ -159,6 +282,31 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
     setActiveTransactionType("expense");
   };
 
+  const handleCreateManualIncome = () => {
+    if (manualIncomeAmount <= 0 || !manualIncomeSource.trim()) return;
+
+    if (onAddIncome) {
+      onAddIncome(
+        {
+          sourceName: manualIncomeSource.trim(),
+          amount: manualIncomeAmount,
+          date: manualIncomeDate,
+          frequency: "One-Time",
+          category: manualIncomeCategory,
+          destinationAccountId: manualIncomeAccountId || undefined,
+          isRecurring: false,
+          notes: manualIncomeNotes.trim() || undefined,
+        },
+        manualIncomeAccountId || undefined
+      );
+    }
+
+    setShowManualAdd(false);
+    setManualIncomeSource("");
+    setManualIncomeAmount(0);
+    setManualIncomeNotes("");
+  };
+
   const getTransactionBadge = (type?: TransactionType) => {
     switch (type) {
       case "cash_withdrawal":
@@ -182,289 +330,397 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
       default:
         return (
           <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700">
-            Standard Expense
+            Purchase
           </span>
         );
     }
   };
 
   return (
-    <div id="daily-expenses-section" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 mb-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+    <div id="daily-expenses-section" className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-7 mb-6">
+      {/* 1. Header with Title & Direct Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-100">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold font-display text-slate-900 tracking-tight">
-              Expenses & Outflows Hub
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-xl sm:text-2xl font-black font-display text-slate-900 tracking-tight">
+              Daily Activity & Cash Flow
             </h2>
-            <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-100">
-              {expenses.length} Total Records
+            <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              {activityItems.length} Transactions
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Track daily purchases, ATM cash withdrawals, credit card dues settlements, and loan/EMI payments.
+            Real-time timeline of your daily purchases, credit payments, and incoming cash deposits.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        {/* 1-Tap Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <button
-            id="open-scanner-from-log-btn"
-            onClick={onOpenOcrScanner}
-            className="flex-1 sm:flex-initial px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-          >
-            <Receipt className="w-4 h-4" />
-            <span>Scan Receipt</span>
-          </button>
-          <button
-            onClick={() => setShowManualAdd(true)}
-            className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+            type="button"
+            id="daily-log-add-expense-btn"
+            onClick={() => {
+              setModalMode("expense");
+              setShowManualAdd(true);
+            }}
+            className="flex-1 sm:flex-initial px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-2xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Record Outflow</span>
+            <span>Add Expense</span>
+          </button>
+
+          <button
+            type="button"
+            id="daily-log-add-income-btn"
+            onClick={() => {
+              setModalMode("income");
+              setShowManualAdd(true);
+            }}
+            className="flex-1 sm:flex-initial px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-2xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>Add Income</span>
+          </button>
+
+          <button
+            type="button"
+            id="open-scanner-from-log-btn"
+            onClick={onOpenOcrScanner}
+            className="flex-1 sm:flex-initial px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+            title="Scan paper receipt or document"
+          >
+            <Receipt className="w-4 h-4 text-indigo-600" />
+            <span>Scan Receipt</span>
           </button>
         </div>
       </div>
 
-      {/* KPI Outflow Breakdown Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 py-5 border-b border-slate-100">
-        <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
+      {/* 2. Top Inflow vs. Outflow Summary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 py-5 border-b border-slate-100">
+        {/* Money In */}
+        <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Purchases</span>
-            <Receipt className="w-4 h-4 text-emerald-600" />
+            <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+              <TrendingUp className="w-3.5 h-3.5" />
+              Total Inflow (Income)
+            </span>
+            <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">
+              {filteredIncomes.length} Inflows
+            </span>
           </div>
-          <div className="text-base sm:text-lg font-bold text-slate-900 font-display">
-            {isVaultUnlocked ? formatCurrency(kpis.regularExpenses, currency) : "••••"}
+          <div className="text-xl sm:text-2xl font-black text-emerald-700 font-display">
+            {isVaultUnlocked ? `+${formatCurrency(totalIncomeAmount, currency)}` : "••••••••"}
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-100">
+        {/* Money Out */}
+        <div className="p-4 rounded-2xl bg-rose-50/60 border border-rose-100">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-amber-700 uppercase">Cash Withdrawn</span>
-            <Banknote className="w-4 h-4 text-amber-600" />
+            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
+              <ArrowDownRight className="w-3.5 h-3.5" />
+              Total Outflow (Spent)
+            </span>
+            <span className="text-[10px] font-semibold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full">
+              {filteredExpenses.length} Outflows
+            </span>
           </div>
-          <div className="text-base sm:text-lg font-bold text-amber-950 font-display">
-            {isVaultUnlocked ? formatCurrency(kpis.cashWithdrawals, currency) : "••••"}
+          <div className="text-xl sm:text-2xl font-black text-rose-700 font-display">
+            {isVaultUnlocked ? `-${formatCurrency(totalExpenseAmount, currency)}` : "••••••••"}
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-cyan-50/50 border border-cyan-100">
+        {/* Net Period Cash Flow */}
+        <div className="p-4 rounded-2xl bg-slate-900 text-white border border-slate-800">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-cyan-700 uppercase">Card Bill Paid</span>
-            <CreditCard className="w-4 h-4 text-cyan-600" />
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+              Net Cash Balance
+            </span>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Period Net
+            </span>
           </div>
-          <div className="text-base sm:text-lg font-bold text-cyan-950 font-display">
-            {isVaultUnlocked ? formatCurrency(kpis.creditCardPayments, currency) : "••••"}
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-purple-700 uppercase">Loans / EMI</span>
-            <Landmark className="w-4 h-4 text-purple-600" />
-          </div>
-          <div className="text-base sm:text-lg font-bold text-purple-950 font-display">
-            {isVaultUnlocked ? formatCurrency(kpis.loanPayments, currency) : "••••"}
+          <div className={`text-xl sm:text-2xl font-black font-display ${netDailyCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {isVaultUnlocked ? `${netDailyCashFlow >= 0 ? '+' : ''}${formatCurrency(netDailyCashFlow, currency)}` : "••••••••"}
           </div>
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 py-4 border-b border-slate-100 items-center">
-        {/* Search */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search merchant, loan or cash..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          />
-        </div>
-
-        {/* Type Filter */}
-        <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-            className="w-full py-1.5 px-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
-          >
-            <option value="all">All Outflows</option>
-            <option value="expense">Direct Purchases</option>
-            <option value="cash_withdrawal">Cash Withdrawals</option>
-            <option value="credit_card_payment">Card Bill Payments</option>
-            <option value="loan_payment">Loan & EMI Payments</option>
-          </select>
-        </div>
-
-        {/* Date Filter */}
-        <div className="flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="w-full py-1.5 px-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          />
-          {selectedDate && (
+      {/* 3. Segmented Activity View Mode Selector & Filter Toolbar */}
+      <div className="space-y-3.5 py-4 border-b border-slate-100">
+        {/* Primary View Toggle Pills */}
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="inline-flex p-1 bg-slate-100 rounded-2xl text-xs font-bold">
             <button
-              onClick={() => setSelectedDate("")}
-              className="text-[10px] font-bold text-slate-400 hover:text-slate-600 underline shrink-0"
+              type="button"
+              id="activity-view-all-btn"
+              onClick={() => setViewMode("all")}
+              className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer ${
+                viewMode === "all"
+                  ? "bg-white text-slate-900 shadow-xs font-black"
+                  : "text-slate-500 hover:text-slate-800 font-semibold"
+              }`}
             >
-              Clear
+              All Activity ({expenses.length + incomes.length})
             </button>
-          )}
+            <button
+              type="button"
+              id="activity-view-expenses-btn"
+              onClick={() => setViewMode("expenses")}
+              className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer ${
+                viewMode === "expenses"
+                  ? "bg-white text-rose-700 shadow-xs font-black"
+                  : "text-slate-500 hover:text-slate-800 font-semibold"
+              }`}
+            >
+              Expenses Only ({expenses.length})
+            </button>
+            <button
+              type="button"
+              id="activity-view-incomes-btn"
+              onClick={() => setViewMode("incomes")}
+              className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer ${
+                viewMode === "incomes"
+                  ? "bg-white text-emerald-700 shadow-xs font-black"
+                  : "text-slate-500 hover:text-slate-800 font-semibold"
+              }`}
+            >
+              Incomes Only ({incomes.length})
+            </button>
+          </div>
+
+          <div className="text-xs font-semibold text-slate-500">
+            Showing <strong className="text-slate-800">{activityItems.length}</strong> items
+          </div>
         </div>
 
-        {/* Category Filter */}
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-full py-1.5 px-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          >
-            <option value="all">All Categories</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+        {/* Filter and Search Inputs */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* Search */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search by merchant, salary, notes..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+          </div>
+
+          {/* Date Filter */}
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            />
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate("")}
+                className="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline shrink-0 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Category Filter */}
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+            >
+              <option value="all">All Expense Categories</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
-      {/* Total Filtered Callout */}
-      <div className="flex justify-between items-center py-3 px-4 bg-slate-50/70 rounded-xl my-4 text-xs">
-        <span className="font-semibold text-slate-600">
-          Showing {filteredExpenses.length} transactions {selectedDate ? `for ${selectedDate}` : "this period"}
-        </span>
-        <span className="font-bold text-slate-900 text-sm">
-          Total Outflow: {isVaultUnlocked ? formatCurrency(kpis.total, currency) : "••••"}
-        </span>
-      </div>
-
-      {/* Expenses Timeline */}
-      <div className="space-y-6">
+      {/* 4. Unified Daily Timeline */}
+      <div className="space-y-6 pt-4">
         {sortedDates.length === 0 ? (
-          <div className="text-center py-12 text-slate-400">
+          <div className="text-center py-16 text-slate-400 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
             <Receipt className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-            <p className="font-semibold text-sm text-slate-600">No Transactions Found</p>
-            <p className="text-xs text-slate-400 mt-1">Try clearing your filters or record a new expense.</p>
+            <p className="font-bold text-sm text-slate-700">No Transactions Found</p>
+            <p className="text-xs text-slate-400 mt-1">Try clearing filters or click "+ Add Expense" or "+ Add Income" above.</p>
           </div>
         ) : (
           sortedDates.map((dateStr, dateIndex) => {
-            const dayExpenses = groupedByDate[dateStr];
-            const dayTotal = dayExpenses.reduce((acc, e) => acc + e.amount, 0);
+            const dayItems = groupedByDate[dateStr];
+            const daySpent = dayItems.filter(i => i.kind === "expense").reduce((acc, i) => acc + i.amount, 0);
+            const dayEarned = dayItems.filter(i => i.kind === "income").reduce((acc, i) => acc + i.amount, 0);
 
             return (
-              <div key={dateStr} className="space-y-2">
-                {/* Date Header Pill */}
-                <div className="flex justify-between items-center pb-1 border-b border-slate-100">
+              <div key={dateStr} className="space-y-2.5">
+                {/* Date Header Pill with In/Out Totals */}
+                <div className="flex flex-wrap items-center justify-between pb-1.5 border-b border-slate-100 gap-2">
                   <div className="flex items-center gap-2">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="text-xs font-bold text-slate-700">{dateStr}</span>
+                    <span className="text-xs font-extrabold text-slate-800">{dateStr}</span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-slate-600">
-                    Daily Total: {isVaultUnlocked ? formatCurrency(dayTotal, currency) : "••••"}
-                  </span>
+
+                  <div className="flex items-center gap-3 text-xs font-mono">
+                    {dayEarned > 0 && (
+                      <span className="font-bold text-emerald-600">
+                        In: +{isVaultUnlocked ? formatCurrency(dayEarned, currency) : "••••"}
+                      </span>
+                    )}
+                    {daySpent > 0 && (
+                      <span className="font-bold text-slate-700">
+                        Out: -{isVaultUnlocked ? formatCurrency(daySpent, currency) : "••••"}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                {/* Day's Expense Cards */}
+                {/* Day's Activity Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {dayExpenses.map((exp) => (
-                    <div
-                      key={exp.id}
-                      id={`expense-item-${exp.id}`}
-                      className="p-3.5 rounded-xl border border-slate-200/90 bg-white hover:border-emerald-300 hover:shadow-xs transition-all flex items-start justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
-                          {exp.transactionType === "cash_withdrawal" ? (
-                            <Banknote className="w-4 h-4 text-amber-600" />
-                          ) : exp.transactionType === "credit_card_payment" ? (
-                            <CreditCard className="w-4 h-4 text-cyan-600" />
-                          ) : exp.transactionType === "loan_payment" ? (
-                            <Landmark className="w-4 h-4 text-purple-600" />
-                          ) : (
-                            <Receipt className="w-4 h-4 text-emerald-600" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="font-bold text-xs text-slate-900">{exp.merchantName}</h4>
-                            {getTransactionBadge(exp.transactionType)}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-500">
-                            <span className="px-2 py-0.5 bg-slate-100 rounded-md font-semibold text-slate-700">
-                              {exp.category}
-                            </span>
-                            <span>•</span>
-                            <span>{exp.paymentMethod}</span>
-                            {exp.loanName && (
-                              <>
-                                <span>•</span>
-                                <span className="text-purple-600 font-medium">{exp.loanName}</span>
-                              </>
+                  {dayItems.map((item) => {
+                    const isIncome = item.kind === "income";
+
+                    return (
+                      <div
+                        key={item.id}
+                        id={`activity-item-${item.id}`}
+                        className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between gap-3 bg-white ${
+                          isIncome
+                            ? "border-emerald-200/90 hover:border-emerald-400 hover:shadow-xs"
+                            : "border-slate-200/90 hover:border-rose-300 hover:shadow-xs"
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          {/* Distinctive Icon Badge */}
+                          <div
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 font-bold ${
+                              isIncome
+                                ? "bg-emerald-100 text-emerald-700"
+                                : item.txType === "cash_withdrawal"
+                                ? "bg-amber-100 text-amber-700"
+                                : item.txType === "credit_card_payment"
+                                ? "bg-cyan-100 text-cyan-700"
+                                : item.txType === "loan_payment"
+                                ? "bg-purple-100 text-purple-700"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {isIncome ? (
+                              <TrendingUp className="w-4 h-4" />
+                            ) : item.txType === "cash_withdrawal" ? (
+                              <Banknote className="w-4 h-4" />
+                            ) : item.txType === "credit_card_payment" ? (
+                              <CreditCard className="w-4 h-4" />
+                            ) : item.txType === "loan_payment" ? (
+                              <Landmark className="w-4 h-4" />
+                            ) : (
+                              <Receipt className="w-4 h-4" />
                             )}
                           </div>
 
-                          {exp.items && exp.items.length > 0 && (
-                            <p className="text-[10px] text-slate-400 mt-1.5 line-clamp-1">
-                              {exp.items.map((i) => i.name).join(", ")}
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                          {/* Info Column */}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h4 className="font-extrabold text-xs text-slate-900 truncate">
+                                {item.title}
+                              </h4>
+                              {isIncome ? (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  + Income
+                                </span>
+                              ) : (
+                                getTransactionBadge(item.txType)
+                              )}
+                            </div>
 
-                      {/* Right Amount & Actions */}
-                      <div className="text-right shrink-0">
-                        <span className="font-extrabold text-sm text-slate-900 font-display block">
-                          {isVaultUnlocked ? formatCurrency(exp.amount, currency) : "••••"}
-                        </span>
-                        <div className="flex items-center justify-end gap-1 mt-2">
-                          {exp.receiptImage && (
-                            <button
-                              onClick={() => setViewReceiptModal(exp)}
-                              className="p-1 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
-                              title="View scanned receipt"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => onDeleteExpense(exp.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                            title="Delete transaction"
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-500">
+                              <span className="px-2 py-0.5 bg-slate-100 rounded-md font-semibold text-slate-700">
+                                {item.category}
+                              </span>
+                              <span>•</span>
+                              <span className="truncate">{item.paymentOrAccount}</span>
+                              {item.loanName && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-purple-600 font-medium truncate">{item.loanName}</span>
+                                </>
+                              )}
+                            </div>
+
+                            {item.notes && (
+                              <p className="text-[10px] text-slate-400 mt-1 line-clamp-1 italic">
+                                "{item.notes}"
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Amount & Actions */}
+                        <div className="text-right shrink-0">
+                          <span
+                            className={`font-black text-sm sm:text-base font-display block ${
+                              isIncome ? "text-emerald-600" : "text-slate-900"
+                            }`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            {isVaultUnlocked
+                              ? `${isIncome ? '+' : '-'}${formatCurrency(item.amount, currency)}`
+                              : "••••"}
+                          </span>
+
+                          <div className="flex items-center justify-end gap-1 mt-2">
+                            {item.receiptImage && item.rawExpense && (
+                              <button
+                                type="button"
+                                onClick={() => setViewReceiptModal(item.rawExpense || null)}
+                                className="p-1 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors cursor-pointer"
+                                title="View scanned receipt"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isIncome && onDeleteIncome) {
+                                  onDeleteIncome(item.id);
+                                } else if (!isIncome) {
+                                  onDeleteExpense(item.id);
+                                }
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                {/* Native In-Feed AdMob Banner for Free Users */}
-                {dateIndex === 0 && userTier !== "pro" && (
-                  <div className="pt-2">
-                    <AdMobBanner format="in-feed" userTier={userTier} />
-                  </div>
-                )}
               </div>
             );
           })
         )}
       </div>
 
-      {/* View Scanned Receipt Modal */}
+      {/* 5. View Scanned Receipt Modal */}
       {viewReceiptModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-slate-200 relative">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 relative">
             <button
               onClick={() => setViewReceiptModal(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -506,250 +762,402 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
         </div>
       )}
 
-      {/* Record Outflow / Manual Add Modal */}
+      {/* 6. Unified Quick Add Modal (Expense & Income) */}
       {showManualAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-lg bg-white rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-slate-900 font-display">Record Financial Outflow</h3>
+          <div className="w-full max-w-lg bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+              <h3 className="text-base font-extrabold text-slate-900 font-display">
+                {modalMode === "expense" ? "Record Expense" : "Record Income Stream"}
+              </h3>
               <button
+                type="button"
                 onClick={() => setShowManualAdd(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Outflow Type Tabs */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl mb-4 text-xs font-semibold">
+            {/* Mode Switcher Toggle: Expense vs. Income */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl mb-4 text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setActiveTransactionType("expense")}
-                className={`py-2 px-2 rounded-lg transition-all text-center ${
-                  activeTransactionType === "expense"
-                    ? "bg-white text-emerald-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
+                onClick={() => setModalMode("expense")}
+                className={`py-2 px-3 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  modalMode === "expense"
+                    ? "bg-white text-rose-700 shadow-xs font-black"
+                    : "text-slate-600 hover:text-slate-900 font-semibold"
                 }`}
               >
-                Purchase
+                <span>- Expense (Money Out)</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTransactionType("cash_withdrawal")}
-                className={`py-2 px-2 rounded-lg transition-all text-center ${
-                  activeTransactionType === "cash_withdrawal"
-                    ? "bg-white text-amber-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
+                onClick={() => setModalMode("income")}
+                className={`py-2 px-3 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  modalMode === "income"
+                    ? "bg-white text-emerald-700 shadow-xs font-black"
+                    : "text-slate-600 hover:text-slate-900 font-semibold"
                 }`}
               >
-                ATM Cash
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTransactionType("credit_card_payment")}
-                className={`py-2 px-2 rounded-lg transition-all text-center ${
-                  activeTransactionType === "credit_card_payment"
-                    ? "bg-white text-cyan-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Card Bill
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTransactionType("loan_payment")}
-                className={`py-2 px-2 rounded-lg transition-all text-center ${
-                  activeTransactionType === "loan_payment"
-                    ? "bg-white text-purple-700 shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Loan / EMI
+                <span>+ Income (Money In)</span>
               </button>
             </div>
 
-            {/* Form Fields */}
-            <div className="space-y-3.5 text-xs">
-              {/* Contextual Description / Merchant Field */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  {activeTransactionType === "expense" && "Merchant / Store Name"}
-                  {activeTransactionType === "cash_withdrawal" && "ATM / Location Description"}
-                  {activeTransactionType === "credit_card_payment" && "Payment Reference"}
-                  {activeTransactionType === "loan_payment" && "Loan Account / Lender Name"}
-                </label>
-                <input
-                  type="text"
-                  placeholder={
-                    activeTransactionType === "expense"
-                      ? "e.g. Whole Foods, Amazon, Shell Gas"
-                      : activeTransactionType === "cash_withdrawal"
-                      ? "e.g. Chase ATM, Branch Cash Counter"
-                      : activeTransactionType === "credit_card_payment"
-                      ? "e.g. Monthly Credit Card Statement Settlement"
-                      : "e.g. HDFC Home Loan EMI, Car Loan"
-                  }
-                  value={
-                    activeTransactionType === "loan_payment"
-                      ? manualLoanName
-                      : manualMerchant
-                  }
-                  onChange={(e) => {
-                    if (activeTransactionType === "loan_payment") {
-                      setManualLoanName(e.target.value);
-                    } else {
-                      setManualMerchant(e.target.value);
+            {/* EXPENSE FORM */}
+            {modalMode === "expense" && (
+              <div className="space-y-3.5 text-xs">
+                {/* Outflow Type Tabs */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl mb-3 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTransactionType("expense")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center cursor-pointer ${
+                      activeTransactionType === "expense"
+                        ? "bg-white text-emerald-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Purchase
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTransactionType("cash_withdrawal")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center cursor-pointer ${
+                      activeTransactionType === "cash_withdrawal"
+                        ? "bg-white text-amber-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    ATM Cash
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTransactionType("credit_card_payment")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center cursor-pointer ${
+                      activeTransactionType === "credit_card_payment"
+                        ? "bg-white text-cyan-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Card Bill
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTransactionType("loan_payment")}
+                    className={`py-1.5 px-1 rounded-lg transition-all text-center cursor-pointer ${
+                      activeTransactionType === "loan_payment"
+                        ? "bg-white text-purple-700 shadow-xs font-bold"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Loan / EMI
+                  </button>
+                </div>
+
+                {/* Merchant / Description */}
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">
+                    {activeTransactionType === "expense" && "Merchant / Store Name *"}
+                    {activeTransactionType === "cash_withdrawal" && "ATM / Location Description *"}
+                    {activeTransactionType === "credit_card_payment" && "Payment Reference *"}
+                    {activeTransactionType === "loan_payment" && "Loan Account / Lender Name *"}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={
+                      activeTransactionType === "expense"
+                        ? "e.g. Supermarket, Amazon, Fuel, Dining"
+                        : activeTransactionType === "cash_withdrawal"
+                        ? "e.g. Bank ATM, Branch Cash Counter"
+                        : activeTransactionType === "credit_card_payment"
+                        ? "e.g. Monthly Credit Card Bill Settlement"
+                        : "e.g. Home Loan EMI, Car Loan"
                     }
-                  }}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-              </div>
-
-              {/* Amount and Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Amount ({currency}) *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    value={manualAmount || ""}
-                    onChange={(e) => setManualAmount(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-bold text-slate-900"
-                    required
+                    value={
+                      activeTransactionType === "loan_payment"
+                        ? manualLoanName
+                        : manualMerchant
+                    }
+                    onChange={(e) => {
+                      if (activeTransactionType === "loan_payment") {
+                        setManualLoanName(e.target.value);
+                      } else {
+                        setManualMerchant(e.target.value);
+                      }
+                    }}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
                   />
                 </div>
 
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
-                </div>
-              </div>
-
-              {/* Transaction Type Dependent Selectors */}
-              {activeTransactionType === "expense" && (
+                {/* Amount and Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Category</label>
+                    <label className="font-bold text-slate-700 block mb-1">Amount ({currency}) *</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="1"
+                      placeholder="0.00"
+                      value={manualAmount || ""}
+                      onChange={(e) => setManualAmount(Number(e.target.value))}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-extrabold text-slate-900"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={manualDate}
+                      onChange={(e) => setManualDate(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Category & Payment Method for Standard Purchase */}
+                {activeTransactionType === "expense" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Category</label>
+                      <select
+                        value={manualCategory}
+                        onChange={(e) => setManualCategory(e.target.value as BudgetCategory)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      >
+                        {categories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Payment Method</label>
+                      <select
+                        value={manualMethod}
+                        onChange={(e) => setManualMethod(e.target.value as any)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                      >
+                        <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
+                        <option value="Debit Card">Debit Card</option>
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Net Banking">Net Banking</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Bank Account Selector for Debit / Card Bill / ATM */}
+                {(activeTransactionType !== "expense" ||
+                  manualMethod === "Debit Card" ||
+                  manualMethod === "Net Banking" ||
+                  manualMethod === "UPI / Digital Wallet") && (
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Debit from Bank Account
+                    </label>
+                    {bankAccounts.length > 0 ? (
+                      <select
+                        value={selectedAccountId}
+                        onChange={(e) => setSelectedAccountId(e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                      >
+                        {bankAccounts.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.institution || b.name} ({formatCurrency(b.balance, currency)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded-xl border border-amber-200">
+                        No bank accounts registered. Link a bank account in Cards & Accounts to track balance deductions.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Target Credit Card for Credit Card Bill */}
+                {activeTransactionType === "credit_card_payment" && (
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Target Credit Card Settle
+                    </label>
+                    {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').length > 0 ? (
+                      <select
+                        value={selectedTargetCardId}
+                        onChange={(e) => setSelectedTargetCardId(e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                      >
+                        {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} {c.cardMask} (Due: {formatCurrency(c.currentBalance, currency)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded-xl border border-amber-200">
+                        No credit cards registered.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Submit Action */}
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualAdd(false)}
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCreateManualExpense}
+                    disabled={manualAmount <= 0}
+                    className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl text-xs font-bold shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    Confirm & Record Expense
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* INCOME FORM */}
+            {modalMode === "income" && (
+              <div className="space-y-3.5 text-xs">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">
+                    Income Source / Payer *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Monthly Salary, Freelance Client, Dividend, Cash Sale"
+                    value={manualIncomeSource}
+                    onChange={(e) => setManualIncomeSource(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Inflow Amount ({currency}) *
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="1"
+                      placeholder="0.00"
+                      value={manualIncomeAmount || ""}
+                      onChange={(e) => setManualIncomeAmount(Number(e.target.value))}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-extrabold text-emerald-700"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Received Date
+                    </label>
+                    <input
+                      type="date"
+                      value={manualIncomeDate}
+                      onChange={(e) => setManualIncomeDate(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Category
+                    </label>
                     <select
-                      value={manualCategory}
-                      onChange={(e) => setManualCategory(e.target.value as BudgetCategory)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                      value={manualIncomeCategory}
+                      onChange={(e) => setManualIncomeCategory(e.target.value as IncomeCategory)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
                     >
-                      {categories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
+                      <option value="Salary">Corporate Salary</option>
+                      <option value="Freelance">Freelance / Gig</option>
+                      <option value="Business">Business Revenue</option>
+                      <option value="Investments">Investment / Dividend</option>
+                      <option value="Rental">Rental Income</option>
+                      <option value="Side Hustle">Side Venture</option>
+                      <option value="Gifts">Gift / Transfer</option>
+                      <option value="Other">Other</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Payment Method</label>
-                    <select
-                      value={manualMethod}
-                      onChange={(e) => setManualMethod(e.target.value as any)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                    >
-                      <option value="UPI / Digital Wallet">UPI / Digital Wallet</option>
-                      <option value="Credit Card">Credit Card</option>
-                      <option value="Debit Card">Debit Card</option>
-                      <option value="Cash">Cash</option>
-                      <option value="Net Banking">Net Banking</option>
-                    </select>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Deposit to Bank Account
+                    </label>
+                    {bankAccounts.length > 0 ? (
+                      <select
+                        value={manualIncomeAccountId}
+                        onChange={(e) => setManualIncomeAccountId(e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                      >
+                        <option value="">Cash / Hand Inflow (No Bank)</option>
+                        {bankAccounts.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.institution || b.name} ({formatCurrency(b.balance, currency)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        value=""
+                        disabled
+                        className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500"
+                      >
+                        <option value="">Cash / Direct (No accounts linked)</option>
+                      </select>
+                    )}
                   </div>
                 </div>
-              )}
 
-              {/* Source Bank Account for Cash, Card Payment, or Loan Payment */}
-              {(activeTransactionType === "cash_withdrawal" ||
-                activeTransactionType === "credit_card_payment" ||
-                activeTransactionType === "loan_payment") && (
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Debit from Bank Account
+                  <label className="font-bold text-slate-700 block mb-1">
+                    Notes (Optional)
                   </label>
-                  {bankAccounts.length > 0 ? (
-                    <select
-                      value={selectedAccountId}
-                      onChange={(e) => setSelectedAccountId(e.target.value)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium"
-                    >
-                      {bankAccounts.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.institution || b.name} - {b.accountNumberMask} (Available: {formatCurrency(b.balance, currency)})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg border border-amber-200">
-                      No bank accounts registered. Balance deductions won't link to a specific account until one is added.
-                    </p>
-                  )}
+                  <input
+                    type="text"
+                    placeholder="e.g. September paycheck, bonus, project milestone 1"
+                    value={manualIncomeNotes}
+                    onChange={(e) => setManualIncomeNotes(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
                 </div>
-              )}
 
-              {/* Target Credit Card for Credit Card Bill Payment */}
-              {activeTransactionType === "credit_card_payment" && (
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Apply Payment to Credit Card
-                  </label>
-                  {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').length > 0 ? (
-                    <select
-                      value={selectedTargetCardId}
-                      onChange={(e) => setSelectedTargetCardId(e.target.value)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium"
-                    >
-                      {cards.filter(c => c.cardType === 'Credit' || c.type === 'credit').map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} {c.cardMask} (Current Due: {formatCurrency(c.currentBalance, currency)})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-[11px] text-amber-600 bg-amber-50 p-2 rounded-lg border border-amber-200">
-                      No credit cards registered. Add a credit card in Cards & Accounts to track debt settlement.
-                    </p>
-                  )}
+                {/* Submit Action */}
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualAdd(false)}
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCreateManualIncome}
+                    disabled={manualIncomeAmount <= 0 || !manualIncomeSource.trim()}
+                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-xs font-bold shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    Confirm & Record Income
+                  </button>
                 </div>
-              )}
-
-              {/* Dynamic Guidance Banner */}
-              <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-xl text-[11px] text-emerald-800 flex items-start gap-2">
-                <ArrowUpRight className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  {activeTransactionType === "expense" && "Logging this expense automatically updates your live category budget."}
-                  {activeTransactionType === "cash_withdrawal" && "Withdrawal will be deducted from your selected bank account liquidity."}
-                  {activeTransactionType === "credit_card_payment" && "Payment reduces both your bank balance and outstanding credit card debt balance."}
-                  {activeTransactionType === "loan_payment" && "Loan payment will deduct from your bank liquidity and be archived under financial obligations."}
-                </span>
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 mt-6 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setShowManualAdd(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleCreateManual}
-                disabled={manualAmount <= 0}
-                className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition-colors"
-              >
-                Confirm & Record
-              </button>
-            </div>
+            )}
           </div>
         </div>
       )}

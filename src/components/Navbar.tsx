@@ -14,6 +14,7 @@ import {
   Crown,
   LogIn,
   LogOut,
+  RotateCcw,
   User as UserIcon,
   ChevronDown,
   Home,
@@ -56,6 +57,7 @@ interface NavbarProps {
   totalLiquidNetWorth: number;
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  onResetData?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -81,11 +83,32 @@ export const Navbar: React.FC<NavbarProps> = ({
   totalLiquidNetWorth,
   activeTab,
   setActiveTab,
+  onResetData,
 }) => {
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
+  const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
   const unreadAlertsCount = alerts.filter((a) => !a.read).length;
   const isPro = userProfile.subscriptionTier === "pro";
   const isLoggedIn = !!currentUser && !currentUser.isAnonymous;
+
+  const primaryTabs = [
+    { id: "overview", label: "Dashboard", icon: LayoutDashboard },
+    { id: "daily_expenses", label: "Daily Activity", icon: Receipt },
+    { id: "budget_planner", label: "Budget Planner", icon: Wallet },
+    { id: "accounts", label: "Accounts & Cards", icon: Landmark },
+    { id: "ocr_scanner", label: "Scan Receipt", icon: Camera },
+  ];
+
+  const secondaryTabs = [
+    { id: "income", label: "Income Hub", icon: TrendingUp, desc: "Salary & recurring inflows" },
+    { id: "loans", label: "Loans & Debts", icon: HandCoins, desc: "Borrowing, EMI & money lent" },
+    { id: "analytics", label: "Analytics & Trends", icon: PieChart, desc: "Visual breakdowns & cash flow" },
+    { id: "ai_guide", label: "AI Spending Guide", icon: Compass, desc: "Smart saving & advice" },
+    { id: "investment", label: "Investment Advisor", icon: Sparkles, desc: "Portfolio & growth" },
+  ];
+
+  const isSecondaryActive = secondaryTabs.some((t) => t.id === activeTab);
+  const activeSecondaryTab = secondaryTabs.find((t) => t.id === activeTab);
 
   return (
     <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
@@ -109,11 +132,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Voultix <span className="text-emerald-600 font-black">AI</span>
                 </span>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100/80 text-emerald-800 rounded-full border border-emerald-200/60 hidden sm:inline-block">
-                  Fintech Copilot
+                  Smart Daily Finance
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium hidden md:block">
-                Zero-Trust Vault • OCR Ingestion • 50/30/20 Planner
+                Daily Expenses • Incomes • Budgets & AI Receipts
               </p>
             </div>
           </div>
@@ -122,7 +145,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="hidden lg:flex items-center gap-2.5 bg-slate-900 text-white border border-slate-800/90 px-3.5 py-1.5 rounded-2xl shadow-xs text-xs">
             <div className="flex items-center gap-2 pr-2.5 border-r border-slate-800">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
-                Net Liquidity
+                Available Balance
               </span>
               <span className="font-extrabold text-emerald-400 text-sm font-display tracking-tight whitespace-nowrap">
                 {isVaultUnlocked ? formatCurrency(totalLiquidNetWorth, currency) : "••••••••"}
@@ -382,6 +405,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </button>
                         )}
 
+                        {onResetData && (
+                          <button
+                            type="button"
+                            id="navbar-reset-data-btn"
+                            onClick={() => {
+                              setShowUserDropdown(false);
+                              onResetData();
+                            }}
+                            className="w-full text-left px-4 py-2 text-xs text-amber-600 hover:bg-amber-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span className="font-semibold">Reset / Clear All Data</span>
+                          </button>
+                        )}
+
                         {onSignOut && (
                           <button
                             type="button"
@@ -429,38 +467,95 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Modern Segmented Navigation Tabs (Tablet & Desktop) */}
-        <nav className="hidden md:flex space-x-1.5 border-t border-slate-100/90 py-2 overflow-x-auto no-scrollbar">
-          {[
-            { id: "overview", label: "Dashboard & Health", icon: LayoutDashboard },
-            { id: "income", label: "Incomes & Inflow", icon: TrendingUp },
-            { id: "daily_expenses", label: "Daily Expenses", icon: Receipt },
-            { id: "budget_planner", label: "Monthly Budget", icon: Wallet },
-            { id: "loans", label: "Loans & Lent", icon: HandCoins },
-            { id: "ai_guide", label: "AI Spending Guide", icon: Compass },
-            { id: "accounts", label: "Cards & Accounts", icon: Landmark },
-            { id: "analytics", label: "Visual Analytics", icon: PieChart },
-            { id: "ocr_scanner", label: "Receipt OCR", icon: Camera },
-            { id: "investment", label: "AI Investment Advisor", icon: Sparkles },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`nav-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                  isActive
-                    ? "bg-emerald-600 text-white shadow-xs font-bold"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/90 font-medium"
+        {/* Streamlined Segmented Navigation Tabs (Tablet & Desktop) */}
+        <nav className="hidden md:flex items-center justify-between border-t border-slate-100/90 py-2">
+          {/* Primary 5 Everyday Tabs */}
+          <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar">
+            {primaryTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`nav-tab-${tab.id}`}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setShowMoreMenu(false);
+                  }}
+                  className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                    isActive
+                      ? "bg-emerald-600 text-white shadow-xs font-bold"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/90 font-medium"
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-500"}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* More Tools Overflow Dropdown */}
+          <div className="relative shrink-0 ml-2">
+            <button
+              type="button"
+              id="nav-tab-more-tools-btn"
+              onClick={() => setShowMoreMenu(!showMoreMenu)}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all duration-200 cursor-pointer border ${
+                isSecondaryActive
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold"
+                  : "bg-slate-50/80 hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{isSecondaryActive && activeSecondaryTab ? activeSecondaryTab.label : "More Tools"}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  showMoreMenu ? "rotate-180 text-emerald-600" : "text-slate-400"
                 }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-500"}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+              />
+            </button>
+
+            {/* Dropdown Menu */}
+            {showMoreMenu && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 animate-in fade-in zoom-in-95">
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  Additional Financial Tools
+                </div>
+                {secondaryTabs.map((tool) => {
+                  const Icon = tool.icon;
+                  const isCurrent = activeTab === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      id={`more-tool-${tool.id}`}
+                      onClick={() => {
+                        setActiveTab(tool.id);
+                        setShowMoreMenu(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors ${
+                        isCurrent ? "bg-emerald-50 text-emerald-900" : "hover:bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                          isCurrent
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="truncate">
+                        <div className="text-xs font-bold leading-tight">{tool.label}</div>
+                        <div className="text-[10px] text-slate-400 truncate">{tool.desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
       </div>
     </header>

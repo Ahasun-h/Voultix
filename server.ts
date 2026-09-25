@@ -254,7 +254,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Endpoint: Receipt OCR & Automatic Expense Categorization
+// Endpoint: Document & Receipt OCR - Expense & Income Intelligent Categorizer & Draft Decider
 app.post("/api/receipt-ocr", async (req, res) => {
   try {
     const { imageBase64, mimeType = "image/jpeg", userCurrency = "₹" } = req.body;
@@ -266,20 +266,39 @@ app.post("/api/receipt-ocr", async (req, res) => {
     const cleanBase64 = imageBase64.replace(/^data:image\/[a-z0-9-+.]+;base64,/, "");
     const ai = getGeminiClient();
 
-    const prompt = `You are an expert financial auditor and OCR specialist. Analyze this receipt or bill image accurately.
-Extract the following information in strict JSON format:
-- merchantName: Name of the store, vendor, restaurant, or service provider
-- date: Date on receipt in YYYY-MM-DD format (use current date if not visible or unreadable)
-- time: Time if visible, or null
-- totalAmount: The final total amount paid as a numeric value (no currency symbols)
-- taxAmount: Tax or GST/VAT amount as a numeric value if listed, or 0
-- currency: Currency symbol or code, matching user's preferred currency "${userCurrency}" unless clearly designated otherwise on the bill
-- category: Pick the single most accurate category from:
-  ["Groceries", "Food & Dining", "House Rent", "Electricity & Bills", "Travel", "Shopping", "Entertainment", "Emergency Fund", "Investments", "Healthcare", "Other"]
-- paymentMethod: One of ["Credit Card", "Debit Card", "Cash", "UPI / Digital Wallet", "Net Banking", "Unknown"]
-- items: An array of itemized purchases, each with { name: string, quantity: number, price: number }
-- confidence: A number between 0.0 and 1.0 representing how clearly readable the receipt was
-- summary: A brief 1-sentence description of the transaction
+    const prompt = `You are an expert financial auditor, multimodal document classifier, and OCR specialist.
+Analyze this financial document image accurately. It could be any financial document:
+- An EXPENSE: grocery slip, restaurant bill, utility invoice, shopping receipt, transit ticket, clinic receipt, maintenance invoice, etc.
+- An INCOME: corporate salary payslip, client freelance invoice/payment confirmation, business revenue receipt, dividend/interest voucher, rental income receipt, gift voucher, etc.
+- An AMBIGUOUS/UNCLEAR document: smudged counter note, incomplete slip, missing price, or blurry text where the nature or category is uncertain.
+
+Extract and return strict JSON with the following rules:
+1. transactionType: Either "expense" (money paid out), "income" (money received/earned), or "unknown" if impossible to determine.
+2. merchantOrSource: Name of the vendor, store, restaurant, employer, client, or payer/payee.
+3. merchantName: Same value as merchantOrSource (for backwards compatibility).
+4. date: Date in YYYY-MM-DD format (use current date if missing or unreadable).
+5. time: Time if visible, or null.
+6. totalAmount: Total transaction amount as a numeric value (no currency symbols). If blurry or missing, return 0.
+7. taxAmount: Tax / GST / VAT / deductions as a numeric value if listed, or 0.
+8. currency: Currency symbol or code, matching user's preferred currency "${userCurrency}" unless clearly designated otherwise.
+9. category:
+   - If EXPENSE, select the most accurate category from:
+     ["Groceries", "Food & Dining", "House Rent", "Electricity & Bills", "Travel", "Shopping", "Entertainment", "Emergency Fund", "Investments", "Healthcare", "Other"]
+   - If INCOME, select the most accurate category from:
+     ["Salary", "Freelance", "Business", "Investments", "Rental", "Side Hustle", "Gifts", "Other"]
+   - If you CANNOT decide with high certainty, or if items are ambiguous, blurry, or missing, set category to "Undecided".
+10. isDecided: Boolean. Set to true ONLY if:
+    - transactionType is clearly "expense" or "income" (not "unknown"), AND
+    - category is definitively determined (NOT "Undecided" and NOT a vague "Other"), AND
+    - totalAmount > 0, AND
+    - confidence >= 0.75.
+    If you are uncertain about the category or type, or if critical data is missing, set isDecided to false (which directs it to Drafts for manual completion).
+11. unresolvedFields: Array of string keys that could not be confidently determined and require user manual review (e.g. ["category"], ["totalAmount"], ["transactionType"], or ["merchantOrSource"]). If everything was clearly decided, return an empty array [].
+12. decisionReason: 1-2 concise sentences explaining why you classified it as expense or income, and why you decided or could not decide the category.
+13. paymentMethod: One of ["Credit Card", "Debit Card", "Cash", "UPI / Digital Wallet", "Net Banking", "Direct Deposit", "Unknown"].
+14. items: Array of itemized purchases or salary/income breakdown, each with { name: string, quantity: number, price: number }.
+15. confidence: A number between 0.0 and 1.0 representing how clearly readable the document was.
+16. summary: A brief 1-sentence description of the transaction.
 `;
 
     const response = await ai.models.generateContent({
@@ -300,6 +319,8 @@ Extract the following information in strict JSON format:
         responseSchema: {
           type: Type.OBJECT,
           properties: {
+            transactionType: { type: Type.STRING },
+            merchantOrSource: { type: Type.STRING },
             merchantName: { type: Type.STRING },
             date: { type: Type.STRING },
             time: { type: Type.STRING },
@@ -307,6 +328,12 @@ Extract the following information in strict JSON format:
             taxAmount: { type: Type.NUMBER },
             currency: { type: Type.STRING },
             category: { type: Type.STRING },
+            isDecided: { type: Type.BOOLEAN },
+            unresolvedFields: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            decisionReason: { type: Type.STRING },
             paymentMethod: { type: Type.STRING },
             items: {
               type: Type.ARRAY,
@@ -323,13 +350,37 @@ Extract the following information in strict JSON format:
             confidence: { type: Type.NUMBER },
             summary: { type: Type.STRING },
           },
-          required: ["merchantName", "totalAmount", "category"],
+          required: ["transactionType", "merchantOrSource", "category"],
         },
       },
     });
 
     const textOutput = response.text || "{}";
     const parsedData = JSON.parse(textOutput);
+
+    // Normalize backward compatibility
+    if (!parsedData.merchantName && parsedData.merchantOrSource) {
+      parsedData.merchantName = parsedData.merchantOrSource;
+    }
+    if (!parsedData.merchantOrSource && parsedData.merchantName) {
+      parsedData.merchantOrSource = parsedData.merchantName;
+    }
+    if (parsedData.isDecided === undefined) {
+      parsedData.isDecided =
+        parsedData.category !== "Undecided" &&
+        parsedData.category !== "Other" &&
+        (parsedData.confidence || 0) >= 0.75 &&
+        (parsedData.totalAmount || 0) > 0;
+    }
+    if (!parsedData.unresolvedFields) {
+      parsedData.unresolvedFields = [];
+      if (!parsedData.isDecided || parsedData.category === "Undecided") {
+        parsedData.unresolvedFields.push("category");
+      }
+      if (!parsedData.totalAmount || parsedData.totalAmount <= 0) {
+        parsedData.unresolvedFields.push("totalAmount");
+      }
+    }
 
     return res.json({
       success: true,
@@ -341,15 +392,20 @@ Extract the following information in strict JSON format:
       error: "Failed to parse receipt with OCR",
       details: error?.message || "Unknown error",
       fallback: {
-        merchantName: "Scanned Receipt",
+        transactionType: "expense",
+        merchantOrSource: "Scanned Document",
+        merchantName: "Scanned Document",
         date: new Date().toISOString().split("T")[0],
         totalAmount: 350,
         currency: req.body?.userCurrency || "₹",
-        category: "Groceries",
+        category: "Undecided",
+        isDecided: false,
+        unresolvedFields: ["category"],
+        decisionReason: "Could not automatically determine category due to network fallback. Placed into Drafts for manual completion.",
         paymentMethod: "UPI / Digital Wallet",
         items: [{ name: "Items scanned from receipt", quantity: 1, price: 350 }],
         confidence: 0.6,
-        summary: "OCR scanned transaction",
+        summary: "OCR scanned document (needs manual review)",
       },
     });
   }

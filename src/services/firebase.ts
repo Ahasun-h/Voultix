@@ -7,6 +7,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDocs,
   onSnapshot,
   getDocFromServer,
   query,
@@ -609,5 +610,22 @@ export async function saveMoneyLentToFirestore(userId: string, record: MoneyLent
 export async function deleteMoneyLentFromFirestore(userId: string, recordId: string) {
   const docRef = doc(db, "users", userId, "moneyLent", recordId);
   await deleteDoc(docRef);
+}
+
+/**
+ * Clears all user financial records from Firestore for a fresh start
+ */
+export async function clearAllUserFirestoreData(userId: string) {
+  const subcollections = ["budget", "expenses", "cards", "accounts", "incomes", "loans", "moneyLent"];
+  for (const sub of subcollections) {
+    try {
+      const q = query(collection(db, "users", userId, sub));
+      const snap = await getDocs(q);
+      const deletes = snap.docs.map((d) => deleteDoc(d.ref));
+      await Promise.all(deletes);
+    } catch (e) {
+      console.warn(`Could not clear ${sub} from Firestore:`, e);
+    }
+  }
 }
 

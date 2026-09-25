@@ -117,10 +117,10 @@ export const SalaryAllocationRule: React.FC<SalaryAllocationRuleProps> = ({
               <Calculator className="w-4 h-4" />
             </div>
             <h3 className="text-lg font-extrabold font-display text-slate-900 tracking-tight">
-              Optimal 35/25/15/15/10 Salary Architecture
+              Smart Monthly Salary Rule
             </h3>
             <span className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 rounded-full border border-purple-200/60 hidden sm:inline-block">
-              Fiduciary Formula
+              Balanced Budget Guide
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">

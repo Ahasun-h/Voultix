@@ -6,6 +6,7 @@ import {
   UserProfile,
   BudgetAlert,
   BudgetCategory,
+  IncomeCategory,
   FinancialHealthMetrics,
   IncomeRecord,
   BankLoan,
@@ -39,6 +40,17 @@ export const DEFAULT_CATEGORIES: BudgetCategory[] = [
   "Entertainment",
   "Emergency Fund",
   "Healthcare",
+  "Other",
+];
+
+export const DEFAULT_INCOME_CATEGORIES: IncomeCategory[] = [
+  "Salary",
+  "Freelance",
+  "Business",
+  "Investments",
+  "Rental",
+  "Side Hustle",
+  "Gifts",
   "Other",
 ];
 
@@ -359,7 +371,7 @@ export const INITIAL_ALERTS: BudgetAlert[] = [
   },
 ];
 
-// Pre-packaged realistic sample receipt images (rendered with canvas data-urls)
+// Pre-packaged realistic sample receipt and document images (rendered with canvas data-urls)
 // for instant 1-click OCR scanning test!
 export const SAMPLE_RECEIPTS = [
   {
@@ -369,6 +381,10 @@ export const SAMPLE_RECEIPTS = [
     numericAmount: 840,
     amount: "840.00",
     category: "Groceries",
+    transactionType: "expense" as const,
+    docType: "receipt" as const,
+    isDecided: true,
+    unresolvedFields: [] as string[],
     items: "Milk, Whole Wheat Bread, Farm Eggs, Apples",
     svgText: `RECEIPT\nGreenGrocer Organics\nDate: 2026-09-20\nMilk 2L: 130\nEggs 12pk: 150\nWheat Bread: 60\nApples 1kg: 220\nVegetables: 280\nTOTAL: 840.00\nPAID BY UPI`,
   },
@@ -379,8 +395,40 @@ export const SAMPLE_RECEIPTS = [
     numericAmount: 1450,
     amount: "1,450.00",
     category: "Food & Dining",
+    transactionType: "expense" as const,
+    docType: "receipt" as const,
+    isDecided: true,
+    unresolvedFields: [] as string[],
     items: "Paneer Tikka, Biryani, Naan, Beverages",
     svgText: `TAX INVOICE\nSpice Bistro & Grill\nTable 7 | 2026-09-19\nPaneer Tikka: 420\nChef Biryani: 550\nGarlic Naan (2): 160\nFresh Lime (2): 180\nGST 5%: 140\nTOTAL: 1,450.00\nPAID BY CREDIT CARD`,
+  },
+  {
+    id: "sample-salary",
+    title: "Monthly Salary Payslip",
+    merchant: "Apex Global Tech Corp",
+    numericAmount: 75000,
+    amount: "75,000.00",
+    category: "Salary",
+    transactionType: "income" as const,
+    docType: "salary_slip" as const,
+    isDecided: true,
+    unresolvedFields: [] as string[],
+    items: "Basic Salary, House Rent Allowance, Special Tech Allowance",
+    svgText: `CONFIDENTIAL PAYSLIP\nApex Global Tech Corp\nMonth: September 2026\nEmployee: Habiba Hasun\nBasic Salary: 45000\nHRA: 18000\nSpecial Allowance: 12000\nNET CREDITED: 75000.00\nDIRECT BANK TRANSFER`,
+  },
+  {
+    id: "sample-freelance",
+    title: "Freelance Client Invoice & Remittance",
+    merchant: "DesignCraft Studios LLC",
+    numericAmount: 18500,
+    amount: "18,500.00",
+    category: "Freelance",
+    transactionType: "income" as const,
+    docType: "freelance_invoice" as const,
+    isDecided: true,
+    unresolvedFields: [] as string[],
+    items: "Mobile App UI Audit, React Component Architecture",
+    svgText: `CLIENT PAYMENT RECEIPT\nDesignCraft Studios LLC\nClient Project Remittance\nUI Architecture Phase 2: 18500\nTOTAL CLEARED: 18,500.00\nVIA IMPS / NET BANKING`,
   },
   {
     id: "sample-electronics",
@@ -389,8 +437,26 @@ export const SAMPLE_RECEIPTS = [
     numericAmount: 1200,
     amount: "1,200.00",
     category: "Shopping",
+    transactionType: "expense" as const,
+    docType: "receipt" as const,
+    isDecided: true,
+    unresolvedFields: [] as string[],
     items: "65W GaN Fast Charger, Braided USB-C Cable",
     svgText: `TechWorld Retail\nDate: 2026-09-18\n65W Fast Charger: 850\nBraided Type-C Cable: 350\nTOTAL: 1,200.00\nPAID BY DEBIT CARD`,
+  },
+  {
+    id: "sample-ambiguous",
+    title: "Smudged / Incomplete Slip (Triggers Draft)",
+    merchant: "Counter Supply & Service Note",
+    numericAmount: 0,
+    amount: "0.00",
+    category: "Undecided",
+    transactionType: "unknown" as const,
+    docType: "ambiguous_slip" as const,
+    isDecided: false,
+    unresolvedFields: ["category", "totalAmount", "transactionType"],
+    items: "Unreadable manual item #441, Hand-written note",
+    svgText: `RECEIPT / NOTE #441\nDate: 2026-09-22\n[SMUDGED / BLURRY TEXT]\nItem: General Supply / Reimbursement ?\nAmount: [Torn Corner]\n*** PLEASE VERIFY MANUALLY ***`,
   },
 ];
 

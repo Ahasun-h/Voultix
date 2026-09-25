@@ -19,6 +19,7 @@ interface MonthEndSweepModalProps {
   budgetItems: BudgetItem[];
   bankAccounts: BankAccount[];
   cards: PaymentCard[];
+  currency?: string;
   onConfirmSweep: (sweep: Omit<MonthEndSweepRecord, 'id' | 'date'>) => void;
 }
 
@@ -28,6 +29,7 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
   budgetItems,
   bankAccounts,
   cards,
+  currency = '৳',
   onConfirmSweep
 }) => {
   const [selectedDestination, setSelectedDestination] = useState<'savings' | 'debt_payoff' | 'rollover'>('savings');
@@ -138,10 +140,10 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
             <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 animate-bounce">
               <CheckCircle2 className="w-10 h-10" />
             </div>
-            <h4 className="text-2xl font-bold text-white">Surplus Transferred Successfully!</h4>
+            <h4 className="text-2xl font-bold text-white">Surplus Saved Successfully!</h4>
             <p className="text-slate-400 max-w-md text-sm">
-              ${effectiveAmount.toLocaleString()} has been safely swept into{' '}
-              <span className="text-emerald-400 font-semibold">{selectedDestination.replace('_', ' ')}</span> to accelerate your financial freedom.
+              {currency}{effectiveAmount.toLocaleString()} has been safely swept into{' '}
+              <span className="text-emerald-400 font-semibold">{selectedDestination.replace('_', ' ')}</span> to boost your savings.
             </p>
           </div>
         ) : (
@@ -154,7 +156,7 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
                     <Sparkles className="w-3.5 h-3.5" /> Total Unused Budget This Month
                   </span>
                   <div className="text-3xl sm:text-4xl font-black text-white mt-1">
-                    ${maxSweepAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currency}{maxSweepAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                   <p className="text-xs text-slate-400 mt-1">
                     Accumulated from {surplusSummary.surplusCategories.length} categories with budget remaining
@@ -167,7 +169,7 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
                       key={cat.category}
                       className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 text-emerald-300 border border-emerald-500/20"
                     >
-                      {cat.category}: +${cat.unspent.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                      {cat.category}: +{currency}{cat.unspent.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                   ))}
                 </div>
@@ -328,18 +330,20 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                          Sweep Amount ($)
+                          Sweep Amount ({currency})
                         </label>
                         <button
                           type="button"
                           onClick={() => setCustomSweepAmount(maxSweepAmount.toString())}
                           className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 underline"
                         >
-                          Max (${maxSweepAmount.toLocaleString()})
+                          Max ({currency}{maxSweepAmount.toLocaleString()})
                         </button>
                       </div>
                       <div className="relative">
-                        <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                          {currency}
+                        </span>
                         <input
                           type="number"
                           step="0.01"
@@ -368,11 +372,11 @@ export const MonthEndSweepModal: React.FC<MonthEndSweepModalProps> = ({
                   </div>
                 </div>
 
-                {/* AI Advice Summary */}
+                {/* Savings Advice Summary */}
                 <div className="p-4 rounded-2xl bg-indigo-950/20 border border-indigo-500/20 flex items-start gap-3">
                   <Sparkles className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    <strong className="text-indigo-300">Fiduciary Rule:</strong> Unused monthly funds left sitting in a checking or category pool are susceptible to lifestyle creep. Sweeping ${effectiveAmount.toLocaleString()} directly into high-yield savings or paying down high-APR credit balances produces a guaranteed return on capital.
+                    <strong className="text-indigo-300">Smart Savings Tip:</strong> Sweeping unused monthly funds ({currency}{effectiveAmount.toLocaleString()}) directly into savings or paying down credit balances keeps your budget on track and builds wealth effortlessly.
                   </p>
                 </div>
               </>

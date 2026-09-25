@@ -55,7 +55,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
   const [accType, setAccType] = useState<"Checking" | "Savings" | "Emergency Fund" | "Investment / Demat">(
     "Savings"
   );
-  const [accBalance, setAccBalance] = useState<number>(10000);
+  const [accBalance, setAccBalance] = useState<number>(0);
   const [accMask, setAccMask] = useState("•••• 9988");
 
   // Validation error states
@@ -130,7 +130,7 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
     setShowAddAccountModal(false);
     setAccName("");
     setAccInstitution("");
-    setAccBalance(10000);
+    setAccBalance(0);
     setAccError(null);
   };
 
@@ -234,8 +234,15 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {cards.map((card) => {
+        {cards.length === 0 ? (
+          <div className="p-8 border-2 border-dashed border-slate-200 rounded-2xl text-center bg-slate-50/50">
+            <CreditCard className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-xs font-bold text-slate-700">No Payment Cards Linked</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Click "+ Add Card" above to link a card (Credit or Debit) with an initial 0 balance.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {cards.map((card) => {
             const isCredit = card.cardType === "Credit";
             const util =
               isCredit && card.creditLimit && card.creditLimit > 0
@@ -323,7 +330,8 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
               </div>
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* SECTION 2: Linked Bank Accounts */}
@@ -343,8 +351,15 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {accounts.map((acc) => (
+        {accounts.length === 0 ? (
+          <div className="p-8 border-2 border-dashed border-slate-200 rounded-2xl text-center bg-slate-50/50">
+            <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-xs font-bold text-slate-700">No Bank Accounts Linked</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Click "+ Add Account" above to link your bank account with a 0 opening balance.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {accounts.map((acc) => (
             <div
               key={acc.id}
               id={`account-${acc.id}`}
@@ -376,7 +391,8 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Add Card Modal */}

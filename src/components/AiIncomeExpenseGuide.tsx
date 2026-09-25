@@ -117,17 +117,17 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
             <div className="flex items-center gap-2 mb-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                Autonomous Fiduciary Copilot
+                Smart Money Guide
               </span>
               <span className="text-xs text-slate-300 font-medium hidden sm:inline">
-                Life Expense Navigator
+                Daily Expense Navigator
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
               AI Income Allocation & Expense Guide
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
-              Mathematically optimal income allocation. Know your safe daily spending limit and align every rupee with proven wealth-building rules.
+              Know your safe daily spending limit and balance your monthly cash flow with proven budgeting rules.
             </p>
           </div>
 
@@ -139,7 +139,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
             >
               <Sparkles className="w-4 h-4 stroke-[2.5]" />
-              <span>Ask AI Fiduciary</span>
+              <span>Ask AI Advisor</span>
             </button>
           )}
         </div>
@@ -342,10 +342,10 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
           </div>
           <div>
             <h2 className="text-base font-extrabold text-slate-900 font-display">
-              Fiduciary Strategic Action Steps
+              Smart Action Steps & Recommendations
             </h2>
             <p className="text-xs text-slate-500">
-              Actionable fiduciary rules personalized to your current income and liabilities
+              Personalized recommendations for your daily cash flow and debt management
             </p>
           </div>
         </div>
@@ -357,7 +357,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               <div className="flex items-center gap-2 text-rose-600 mb-2">
                 <AlertTriangle className="w-4 h-4" />
                 <span className="text-xs font-bold uppercase tracking-wider">
-                  {totalCcDebt > 0 ? "Credit Card Arbitrage" : "Zero High-Interest Debt"}
+                  {totalCcDebt > 0 ? "Credit Card Repayment" : "Zero High-Interest Debt"}
                 </span>
               </div>
               <h4 className="text-sm font-bold text-slate-900 mb-1">
@@ -366,7 +366,7 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed">
                 {totalCcDebt > 0
                   ? `You have ${formatCurrency(totalCcDebt, currency)} in credit card balance. Credit card APRs (~36-42%) erode wealth faster than any investment can grow. Prioritize eliminating this balance immediately.`
-                  : "You carry no high-interest revolving credit card balance! Every rupee saved is compound growth directly into your net worth."}
+                  : "You carry no high-interest revolving credit card balance! Every amount saved directly strengthens your financial buffer."}
               </p>
             </div>
           </div>

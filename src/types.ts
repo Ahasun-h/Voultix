@@ -57,6 +57,29 @@ export interface ExpenseRecord {
   notes?: string;
 }
 
+export type OcrTransactionType = "expense" | "income" | "unknown";
+
+export interface OcrDraftRecord {
+  id: string;
+  createdAt: string; // ISO string
+  documentImage?: string;
+  transactionType: OcrTransactionType;
+  merchantOrSource: string;
+  amount: number;
+  taxAmount?: number;
+  date: string; // YYYY-MM-DD
+  category: BudgetCategory | IncomeCategory | "Undecided" | "Other" | string;
+  paymentMethod?: string;
+  depositAccountId?: string;
+  items?: { name: string; quantity: number; price: number }[];
+  notes?: string;
+  confidence: number;
+  isDecided: boolean;
+  unresolvedFields: string[]; // e.g. ["category", "amount", "transactionType", "merchantOrSource"]
+  decisionReason?: string;
+  status: "draft" | "resolved";
+}
+
 export interface BudgetTransferRecord {
   id: string;
   timestamp: string;

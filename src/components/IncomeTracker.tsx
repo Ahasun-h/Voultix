@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   TrendingUp,
   DollarSign,
@@ -79,6 +79,13 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
   const [isRecurring, setIsRecurring] = useState(true);
   const [notes, setNotes] = useState("");
   const [creditAccountNow, setCreditAccountNow] = useState(true);
+
+  // Sync destination account if accounts change
+  useEffect(() => {
+    if (!destinationAccountId && accounts.length > 0) {
+      setDestinationAccountId(accounts[0].id);
+    }
+  }, [accounts, destinationAccountId]);
 
   // Calculations
   const totalMonthlyInflow = incomes.reduce((acc, inc) => {
@@ -461,7 +468,9 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
                       Credit Bank Account Immediately?
                     </div>
                     <div className="text-[11px] text-emerald-700">
-                      Automatically add {formatCurrency(Number(amount) || 0, currency)} to your linked account balance
+                      {amount && Number(amount) > 0
+                        ? `Automatically add ${formatCurrency(Number(amount), currency)} to your linked account balance`
+                        : "Deposit this income into your linked account balance upon saving"}
                     </div>
                   </div>
                   <input

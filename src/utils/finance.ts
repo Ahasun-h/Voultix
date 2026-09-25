@@ -139,10 +139,11 @@ export function recommendBestCategoryToTakeFrom(
 
 export function formatCurrency(amount: number, symbol: string = "₹"): string {
   const rounded = Math.round(amount);
-  // Format with commas for Indian or International format
-  if (symbol === "₹") {
-    // Indian numbering format (e.g. 1,00,000)
+  if (symbol === "₹" || symbol === "৳") {
     return `${symbol}${rounded.toLocaleString("en-IN")}`;
+  }
+  if (symbol.toLowerCase().includes("tk")) {
+    return `${rounded.toLocaleString("en-IN")} Tk`;
   }
   return `${symbol}${rounded.toLocaleString("en-US")}`;
 }
@@ -513,22 +514,242 @@ export function generateSampleReceiptImage(
   items: { name: string; price: number }[],
   total: number,
   paymentMethod: string,
-  currency: string = "₹"
+  currency: string = "₹",
+  docType: "receipt" | "salary_slip" | "freelance_invoice" | "ambiguous_slip" = "receipt"
 ): string {
   if (typeof document === "undefined") return "";
   const canvas = document.createElement("canvas");
-  canvas.width = 400;
-  canvas.height = 520;
+  canvas.width = 440;
+  canvas.height = 560;
   const ctx = canvas.getContext("2d");
   if (!ctx) return "";
 
-  // Receipt background paper texture
+  if (docType === "salary_slip") {
+    // Elegant payroll document styling
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, 440, 560);
+
+    // Blue header bar
+    ctx.fillStyle = "#1e3a8a";
+    ctx.fillRect(0, 0, 440, 60);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("APEX GLOBAL TECH CORP - CONFIDENTIAL PAYSLIP", 220, 36);
+
+    ctx.fillStyle = "#334155";
+    ctx.font = "11px monospace";
+    ctx.fillText(`PAY PERIOD: SEPTEMBER 2026  |  DATE: ${date}`, 220, 85);
+    ctx.fillText("EMPLOYEE: Habiba Hasun  |  EMP ID: AGT-9842", 220, 102);
+    ctx.fillText("DESIGNATION: Senior Staff Engineer  |  PAN: ABCPH1294E", 220, 119);
+
+    // Divider
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(25, 135);
+    ctx.lineTo(415, 135);
+    ctx.stroke();
+
+    // Table header
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 12px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("EARNINGS & ALLOWANCES", 30, 155);
+    ctx.textAlign = "right";
+    ctx.fillText(`AMOUNT (${currency})`, 410, 155);
+
+    let y = 185;
+    ctx.font = "12px monospace";
+    ctx.fillStyle = "#334155";
+    items.forEach((item) => {
+      ctx.textAlign = "left";
+      ctx.fillText(item.name, 30, y);
+      ctx.textAlign = "right";
+      ctx.fillText(`${currency}${item.price.toLocaleString("en-US", { minimumFractionDigits: 2 })}`, 410, y);
+      y += 26;
+    });
+
+    // Deductions section
+    y += 10;
+    ctx.fillStyle = "#64748b";
+    ctx.textAlign = "left";
+    ctx.fillText("Standard PF & TDS Deduction: -₹0.00 (Exempt/Pre-tax)", 30, y);
+    y += 24;
+
+    ctx.strokeStyle = "#94a3b8";
+    ctx.beginPath();
+    ctx.moveTo(25, y);
+    ctx.lineTo(415, y);
+    ctx.stroke();
+
+    // Net Credit
+    y += 35;
+    ctx.fillStyle = "#047857";
+    ctx.font = "bold 18px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("NET SALARY CREDITED:", 30, y);
+    ctx.textAlign = "right";
+    ctx.fillText(`${currency}${total.toLocaleString("en-US", { minimumFractionDigits: 2 })}`, 410, y);
+
+    y += 35;
+    ctx.fillStyle = "#475569";
+    ctx.font = "11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("DISBURSEMENT: DIRECT SALARY ACCOUNT DEPOSIT", 220, y);
+    ctx.fillText("STATUS: SALARY CREDITED & VERIFIED BY ACCOUNTS", 220, y + 20);
+
+    // Official Stamp
+    ctx.strokeStyle = "#047857";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(130, y + 40, 180, 42);
+    ctx.fillStyle = "#047857";
+    ctx.font = "bold 12px sans-serif";
+    ctx.fillText("✓ PAYROLL DISBURSED", 220, y + 66);
+
+    return canvas.toDataURL("image/jpeg", 0.95);
+  }
+
+  if (docType === "freelance_invoice") {
+    // Modern client invoice & payment advice
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 440, 560);
+
+    // Purple header bar
+    ctx.fillStyle = "#6366f1";
+    ctx.fillRect(0, 0, 440, 55);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("DESIGNCRAFT STUDIOS LLC - PAYMENT RECEIPT", 220, 33);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "11px monospace";
+    ctx.fillText(`CLIENT INVOICE #DC-2026-881  |  DATE: ${date}`, 220, 80);
+    ctx.fillText("SERVICES: Mobile App UI/UX & React Architecture", 220, 98);
+    ctx.fillText("REMITTED TO: Freelance Consultant Account", 220, 116);
+
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.beginPath();
+    ctx.moveTo(25, 130);
+    ctx.lineTo(415, 130);
+    ctx.stroke();
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 12px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("CONTRACT DELIVERABLES", 30, 150);
+    ctx.textAlign = "right";
+    ctx.fillText(`FEE (${currency})`, 410, 150);
+
+    let y = 180;
+    ctx.font = "12px monospace";
+    ctx.fillStyle = "#334155";
+    items.forEach((item) => {
+      ctx.textAlign = "left";
+      ctx.fillText(item.name, 30, y);
+      ctx.textAlign = "right";
+      ctx.fillText(`${currency}${item.price.toLocaleString("en-US", { minimumFractionDigits: 2 })}`, 410, y);
+      y += 28;
+    });
+
+    y += 15;
+    ctx.strokeStyle = "#6366f1";
+    ctx.beginPath();
+    ctx.moveTo(25, y);
+    ctx.lineTo(415, y);
+    ctx.stroke();
+
+    y += 35;
+    ctx.fillStyle = "#4338ca";
+    ctx.font = "bold 17px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("TOTAL REMITTANCE PAID:", 30, y);
+    ctx.textAlign = "right";
+    ctx.fillText(`${currency}${total.toLocaleString("en-US", { minimumFractionDigits: 2 })}`, 410, y);
+
+    y += 35;
+    ctx.fillStyle = "#64748b";
+    ctx.font = "11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("PAYMENT CHANNEL: IMPS / WIRE TRANSFER", 220, y);
+    ctx.fillText("STATUS: CLEARED IN FULL - INVOICE SETTLED", 220, y + 20);
+
+    return canvas.toDataURL("image/jpeg", 0.95);
+  }
+
+  if (docType === "ambiguous_slip") {
+    // Smudged, torn, blurred counter note to deliberately trigger Draft
+    ctx.fillStyle = "#f3f4f6";
+    ctx.fillRect(0, 0, 440, 560);
+
+    // Weathered paper background
+    ctx.fillStyle = "#e5e7eb";
+    ctx.fillRect(20, 20, 400, 520);
+
+    // Watermark smudge / blur effect
+    ctx.fillStyle = "rgba(100, 116, 139, 0.15)";
+    ctx.beginPath();
+    ctx.arc(200, 240, 110, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 15px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("COUNTER VOUCHER & MEMO #441", 220, 60);
+
+    ctx.font = "12px monospace";
+    ctx.fillStyle = "#64748b";
+    ctx.fillText(`DATE: ${date}  |  TIME: 17:--:--`, 220, 85);
+    ctx.fillText("[INK SMUDGE: VENDOR NAME UNREADABLE]", 220, 108);
+
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.beginPath();
+    ctx.moveTo(35, 130);
+    ctx.lineTo(405, 130);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.textAlign = "left";
+    ctx.font = "12px monospace";
+    ctx.fillStyle = "#334155";
+    ctx.fillText("ITEM / SERVICE DESCRIP:", 35, 160);
+    ctx.fillText("General Supplies / Service Order ?", 35, 185);
+    ctx.fillText("[Line 2 Blurred / Incomplete Stamp]", 35, 210);
+
+    // Blurry question mark
+    ctx.font = "italic 13px monospace";
+    ctx.fillStyle = "#b91c1c";
+    ctx.fillText("⚠️ Unresolved Nature: Expense or Reimbursement?", 35, 250);
+    ctx.fillText("⚠️ Category: Undecided / Ambiguous", 35, 275);
+
+    ctx.font = "bold 14px monospace";
+    ctx.fillStyle = "#475569";
+    ctx.fillText("TOTAL AMOUNT: [Torn Corner - Check Manually]", 35, 330);
+
+    // Ink smudge simulated lines
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(35, 360, 240, 8);
+    ctx.fillRect(35, 380, 180, 8);
+
+    ctx.font = "11px monospace";
+    ctx.fillStyle = "#b45309";
+    ctx.textAlign = "center";
+    ctx.fillText("*** OCR DRAFT CANDIDATE: REQUIRES MANUAL RESOLUTION ***", 220, 440);
+
+    return canvas.toDataURL("image/jpeg", 0.95);
+  }
+
+  // Standard Retail / Dining Expense Receipt
   ctx.fillStyle = "#faf9f6";
-  ctx.fillRect(0, 0, 400, 520);
+  ctx.fillRect(0, 0, 440, 560);
 
   // Top paper tear pattern
   ctx.fillStyle = "#e2e8f0";
-  for (let i = 0; i < 400; i += 20) {
+  for (let i = 0; i < 440; i += 20) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
     ctx.lineTo(i + 10, 8);
@@ -540,20 +761,20 @@ export function generateSampleReceiptImage(
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 20px monospace";
   ctx.textAlign = "center";
-  ctx.fillText(merchant.toUpperCase(), 200, 50);
+  ctx.fillText(merchant.toUpperCase(), 220, 50);
 
   ctx.font = "12px monospace";
   ctx.fillStyle = "#475569";
-  ctx.fillText("OFFICIAL TAX INVOICE", 200, 72);
-  ctx.fillText(`DATE: ${date}  |  TIME: 14:22:08`, 200, 90);
-  ctx.fillText("TAX ID: 27AABCT3518Q1ZX", 200, 108);
+  ctx.fillText("OFFICIAL TAX INVOICE", 220, 72);
+  ctx.fillText(`DATE: ${date}  |  TIME: 14:22:08`, 220, 90);
+  ctx.fillText("TAX ID: 27AABCT3518Q1ZX", 220, 108);
 
   // Divider
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = "#94a3b8";
   ctx.beginPath();
   ctx.moveTo(30, 125);
-  ctx.lineTo(370, 125);
+  ctx.lineTo(410, 125);
   ctx.stroke();
 
   // Column Headers
@@ -563,7 +784,7 @@ export function generateSampleReceiptImage(
   ctx.fillStyle = "#334155";
   ctx.fillText("ITEM DESCRIPTION", 30, 145);
   ctx.textAlign = "right";
-  ctx.fillText(`PRICE (${currency})`, 370, 145);
+  ctx.fillText(`PRICE (${currency})`, 410, 145);
 
   // Items
   let y = 175;
@@ -574,7 +795,7 @@ export function generateSampleReceiptImage(
     ctx.textAlign = "left";
     ctx.fillText(item.name.substring(0, 24), 30, y);
     ctx.textAlign = "right";
-    ctx.fillText(`${currency}${item.price.toFixed(2)}`, 370, y);
+    ctx.fillText(`${currency}${item.price.toFixed(2)}`, 410, y);
     y += 26;
   });
 
@@ -582,7 +803,7 @@ export function generateSampleReceiptImage(
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
   ctx.moveTo(30, y + 10);
-  ctx.lineTo(370, y + 10);
+  ctx.lineTo(410, y + 10);
   ctx.stroke();
 
   // Subtotals
@@ -596,13 +817,13 @@ export function generateSampleReceiptImage(
   ctx.fillStyle = "#64748b";
   ctx.fillText("SUBTOTAL:", 30, y);
   ctx.textAlign = "right";
-  ctx.fillText(`${currency}${subtotal.toFixed(2)}`, 370, y);
+  ctx.fillText(`${currency}${subtotal.toFixed(2)}`, 410, y);
 
   y += 20;
   ctx.textAlign = "left";
   ctx.fillText("TAX / VAT (5%):", 30, y);
   ctx.textAlign = "right";
-  ctx.fillText(`${currency}${tax.toFixed(2)}`, 370, y);
+  ctx.fillText(`${currency}${tax.toFixed(2)}`, 410, y);
 
   // Grand Total
   y += 30;
@@ -611,22 +832,22 @@ export function generateSampleReceiptImage(
   ctx.textAlign = "left";
   ctx.fillText("TOTAL AMOUNT:", 30, y);
   ctx.textAlign = "right";
-  ctx.fillText(`${currency}${total.toFixed(2)}`, 370, y);
+  ctx.fillText(`${currency}${total.toFixed(2)}`, 410, y);
 
   // Payment method
   y += 35;
   ctx.font = "12px monospace";
   ctx.fillStyle = "#475569";
   ctx.textAlign = "center";
-  ctx.fillText(`PAYMENT METHOD: ${paymentMethod.toUpperCase()}`, 200, y);
-  ctx.fillText("STATUS: APPROVED & CLEARED", 200, y + 20);
-  ctx.fillText("*** THANK YOU FOR YOUR VISIT ***", 200, y + 45);
+  ctx.fillText(`PAYMENT METHOD: ${paymentMethod.toUpperCase()}`, 220, y);
+  ctx.fillText("STATUS: APPROVED & CLEARED", 220, y + 20);
+  ctx.fillText("*** THANK YOU FOR YOUR VISIT ***", 220, y + 45);
 
   // Barcode representation
   ctx.fillStyle = "#1e293b";
-  const startX = 60;
+  const startX = 70;
   const barY = y + 65;
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 48; i++) {
     const w = (i % 3 === 0 ? 4 : (i % 2 === 0 ? 2 : 1));
     ctx.fillRect(startX + i * 6, barY, w, 28);
   }
