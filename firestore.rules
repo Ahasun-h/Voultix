@@ -76,6 +76,13 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(recordId);
       }
 
+      // Recurring Transactions Subcollection
+      match /recurringTransactions/{recurringId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(recurringId);
+        allow delete: if isOwner(userId) && isValidId(recurringId);
+      }
+
       // AI Chat Advisor History Subcollection
       match /chatHistory/{chatId} {
         allow read: if isOwner(userId);

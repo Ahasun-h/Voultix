@@ -438,3 +438,126 @@ export interface AdMobStats {
   rewardedCompleted: number;
 }
 
+// ==========================================
+// PERSONALIZED EXPENSE ADVICE & DIAGNOSTICS
+// ==========================================
+export interface CategoryExpenseDiagnostic {
+  category: BudgetCategory | string;
+  actualSpent: number;
+  budgetLimit: number;
+  variance: number; // positive = under limit, negative = over limit
+  percentageOfIncome: number;
+  percentageOfTotalExpense: number;
+  status: "Critical Overspend" | "Warning Near Cap" | "Healthy" | "Under Budget";
+  diagnosticReason: string;
+  actionableRecommendation: string;
+  recommendedCutbackAmount: number;
+}
+
+export interface SpendingLeak {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  estimatedMonthlyDrain: number;
+  urgency: "high" | "medium" | "low";
+  fixAction: string;
+}
+
+export interface LoanExpenseImpact {
+  totalMonthlyEmi: number;
+  totalOutstandingDebt: number;
+  emiToIncomePercentage: number;
+  totalCreditCardDebt: number;
+  debtBurdenLevel: "Minimal" | "Manageable" | "High Strain" | "Critical Alert";
+  strategicAdvice: string;
+  payoffStrategy: "Avalanche (High Interest First)" | "Snowball (Lowest Balance First)" | "Balanced Amortization";
+  monthlyCashFlowFreeUpOpportunity: number;
+}
+
+export interface ActionPlanStep {
+  priority: number;
+  action: string;
+  category: string;
+  impact: string;
+  potentialMonthlySavings: number;
+  timeline: string;
+}
+
+export interface PersonalizedExpenseAdvice {
+  overallScore: number; // 0 - 100
+  overallRating: "Critical Overhaul Needed" | "High Expense Burden" | "Fair Control" | "Excellent Financial Discipline";
+  generatedAt: string;
+  engineUsed: string;
+  currency: string;
+  summary: string;
+  executiveDiagnosis: {
+    monthlyIncome: number;
+    totalExpenses: number;
+    totalLoanEmis: number;
+    expenseToIncomeRatio: number;
+    debtToIncomeRatio: number;
+    discretionaryFreeCashFlow: number;
+    safeDailySpend: number;
+    projectedMonthlySavings: number;
+    projectedAnnualSavings: number;
+  };
+  categoryDiagnostics: CategoryExpenseDiagnostic[];
+  spendingLeaks: SpendingLeak[];
+  loanDebtImpact: LoanExpenseImpact;
+  actionPlan: ActionPlanStep[];
+}
+
+// ==========================================
+// RECURRING TRANSACTIONS & AUTOMATED RULES
+// ==========================================
+export type RecurringFrequency = "monthly" | "weekly" | "bi-weekly" | "daily" | "yearly";
+export type RecurringRuleType = "expense" | "income";
+
+export interface RecurringTransactionRule {
+  id: string;
+  name: string;
+  type: RecurringRuleType;
+  amount: number;
+  category: BudgetCategory | IncomeCategory | string;
+  frequency: RecurringFrequency;
+  
+  // Specific scheduling parameters
+  // For monthly: day of month (1-31, or 0 / 32 for last day of month)
+  dayOfMonth?: number;
+  // For weekly: day of week (0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday)
+  dayOfWeek?: number;
+
+  startDate: string; // YYYY-MM-DD
+  endDate?: string;  // Optional end date YYYY-MM-DD
+  
+  paymentMethod?: "Credit Card" | "Debit Card" | "Cash" | "UPI / Digital Wallet" | "Net Banking";
+  accountId?: string; // Target deposit account for income, or source withdrawal account for expense
+  cardId?: string;    // Linked payment card
+  
+  isActive: boolean;  // Active vs Paused rule
+  autoLog: boolean;   // If true, automatically logs in the ledger when the date arrives
+
+  lastLoggedDate?: string; // YYYY-MM-DD of the most recent execution
+  nextDueDate: string;     // YYYY-MM-DD of the next upcoming scheduled execution
+  
+  notes?: string;
+  totalLoggedCount: number;
+  createdAt: string;
+}
+
+export interface RecurringExecutionRecord {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  type: RecurringRuleType;
+  amount: number;
+  category: string;
+  executedDate: string; // YYYY-MM-DD
+  timestamp: string;    // ISO timestamp
+  createdRecordId: string; // id of created ExpenseRecord or IncomeRecord
+  status: "auto_logged" | "manual_logged" | "failed";
+  notes?: string;
+}
+
+

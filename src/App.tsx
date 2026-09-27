@@ -3,6 +3,7 @@ import {
   EMPTY_USER_PROFILE,
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
+  INITIAL_RECURRING_RULES,
 } from "./data/initialData";
 import {
   UserProfile,
@@ -18,12 +19,19 @@ import {
   IncomeRecord,
   BankLoan,
   MoneyLentRecord,
+  RecurringTransactionRule,
+  RecurringExecutionRecord,
+  IncomeCategory,
 } from "./types";
 import {
   calculateFinancialHealth,
   formatCurrency,
   generateDynamicBudgetFromSalary,
 } from "./utils/finance";
+import {
+  processDueRecurringRules,
+  formatDate,
+} from "./utils/recurring";
 import { Navbar } from "./components/Navbar";
 import { BiometricAuthModal } from "./components/BiometricAuthModal";
 import { RealTimeAlertsBanner } from "./components/RealTimeAlertsBanner";
@@ -40,6 +48,7 @@ import { InvestmentAdvisor } from "./components/InvestmentAdvisor";
 import { IncomeTracker } from "./components/IncomeTracker";
 import { LoansAndDebtHub } from "./components/LoansAndDebtHub";
 import { AiIncomeExpenseGuide } from "./components/AiIncomeExpenseGuide";
+import { RecurringTransactions } from "./components/RecurringTransactions";
 import { CurrencySetupModal } from "./components/CurrencySetupModal";
 import { AiExpenseAdvisorDrawer } from "./components/AiExpenseAdvisorDrawer";
 import { AdminDashboard } from "./components/AdminDashboard";
@@ -50,6 +59,14 @@ import { SubscriptionModal } from "./components/SubscriptionModal";
 import { AuthModal } from "./components/AuthModal";
 import { PushNotificationManager } from "./components/PushNotificationManager";
 import { LandingPage } from "./components/LandingPage";
+import { OfflineStatusBanner } from "./components/OfflineStatusBanner";
+import { OfflineStatusModal } from "./components/OfflineStatusModal";
+import { ReadOnlyWarningModal } from "./components/ReadOnlyWarningModal";
+import {
+  cacheAllFinancialData,
+  loadAllCachedFinancialData,
+  getOfflineCacheStats,
+} from "./services/offlineStorage";
 import {
   registerPushServiceWorker,
   triggerPushNotification,
@@ -83,6 +100,9 @@ import {
   subscribeMoneyLent,
   saveMoneyLentToFirestore,
   deleteMoneyLentFromFirestore,
+  subscribeRecurringRules,
+  saveRecurringRuleToFirestore,
+  deleteRecurringRuleFromFirestore,
   clearAllUserFirestoreData,
   subscribeAuthUser,
   logoutUser,
@@ -111,10 +131,15 @@ import {
   BellRing,
   HandCoins,
   Compass,
+  RotateCcw,
+  WifiOff,
+  Database,
+  Repeat,
 } from "lucide-react";
 
 const TAB_IDS = [
   "overview",
+  "recurring",
   "income",
   "loans",
   "ai_guide",
@@ -314,6 +339,29 @@ export default function App() {
     }
   });
 
+  // Recurring Transactions State
+  const [recurringRules, setRecurringRules] = useState<RecurringTransactionRule[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_recurring_rules");
+      if (cached !== null) return JSON.parse(cached);
+      return INITIAL_RECURRING_RULES;
+    } catch {
+      return INITIAL_RECURRING_RULES;
+    }
+  });
+
+  const [recurringLogs, setRecurringLogs] = useState<RecurringExecutionRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_recurring_logs");
+      if (cached !== null) return JSON.parse(cached);
+      return [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [isProcessingDueRecurring, setIsProcessingDueRecurring] = useState<boolean>(false);
+
   const [showAlertsDrawer, setShowAlertsDrawer] = useState<boolean>(false);
   const [showSubscriptionModal, setShowSubscriptionModal] = useState<boolean>(false);
   const [showMobileMoreSheet, setShowMobileMoreSheet] = useState<boolean>(false);
@@ -326,6 +374,171 @@ export default function App() {
       return true;
     }
   });
+
+  // IndexedDB & Offline Read-Only Mode State
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    return typeof navigator !== "undefined" ? navigator.onLine : true;
+  });
+  const [isSimulatedOffline, setIsSimulatedOffline] = useState<boolean>(false);
+  const [showOfflineModal, setShowOfflineModal] = useState<boolean>(false);
+  const [showReadOnlyWarning, setShowReadOnlyWarning] = useState<boolean>(false);
+  const [readOnlyActionName, setReadOnlyActionName] = useState<string>("This action");
+  const [cachedStatsCount, setCachedStatsCount] = useState<number>(0);
+
+  const isReadOnlyMode = !isOnline || isSimulatedOffline;
+
+  // Intercept write/edit actions in Read-Only mode
+  const checkReadOnlyGuard = (actionName: string): boolean => {
+    if (isReadOnlyMode) {
+      setReadOnlyActionName(actionName);
+      setShowReadOnlyWarning(true);
+      return true; // blocked
+    }
+    return false; // allowed
+  };
+
+  // Toggle simulated offline mode for demonstration and testing
+  const handleToggleSimulateOffline = () => {
+    setIsSimulatedOffline((prev) => !prev);
+  };
+
+  // Network Online / Offline Detection
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      triggerPushNotification({
+        title: "Internet Restored 🌐",
+        body: "Voultix is back online. Cloud sync and ledger modifications are active.",
+        category: "budget",
+      });
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      triggerPushNotification({
+        title: "Offline Mode Active 🔌",
+        body: "Switched to IndexedDB Read-Only mode. All records remain fully viewable.",
+        category: "budget",
+      });
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  // Hydrate all financial data from IndexedDB localForage on boot
+  useEffect(() => {
+    async function hydrateFromIndexedDB() {
+      try {
+        const cached = await loadAllCachedFinancialData();
+        if (cached) {
+          if (cached.userProfile) {
+            setUserProfile((prev) => ({ ...prev, ...cached.userProfile }));
+          }
+          if (cached.currency) {
+            setCurrency(cached.currency);
+          }
+          if (cached.budgetItems && cached.budgetItems.length > 0) {
+            setBudgetItems(cached.budgetItems);
+          }
+          if (cached.expenses && cached.expenses.length > 0) {
+            setExpenses(cached.expenses);
+          }
+          if (cached.cards && cached.cards.length > 0) {
+            setCards(cached.cards);
+          }
+          if (cached.accounts && cached.accounts.length > 0) {
+            setAccounts(cached.accounts);
+          }
+          if (cached.incomes && cached.incomes.length > 0) {
+            setIncomes(cached.incomes);
+          }
+          if (cached.bankLoans && cached.bankLoans.length > 0) {
+            setBankLoans(cached.bankLoans);
+          }
+          if (cached.moneyLent && cached.moneyLent.length > 0) {
+            setMoneyLent(cached.moneyLent);
+          }
+          if (cached.alerts && cached.alerts.length > 0) {
+            setAlerts(cached.alerts);
+          }
+        }
+        const stats = await getOfflineCacheStats();
+        setCachedStatsCount(
+          stats.counts.expenses +
+          stats.counts.budgetItems +
+          stats.counts.accounts +
+          stats.counts.cards +
+          stats.counts.incomes +
+          stats.counts.bankLoans +
+          stats.counts.moneyLent
+        );
+      } catch (e) {
+        console.warn("Could not hydrate from IndexedDB:", e);
+      }
+    }
+    hydrateFromIndexedDB();
+  }, []);
+
+  // Continuous background cache sync into IndexedDB
+  useEffect(() => {
+    cacheAllFinancialData({
+      userProfile,
+      currency,
+      budgetItems,
+      expenses,
+      cards,
+      accounts,
+      incomes,
+      bankLoans,
+      moneyLent,
+      recurringRules,
+      recurringLogs,
+      alerts,
+    }).then(() => {
+      setCachedStatsCount(
+        expenses.length +
+        budgetItems.length +
+        accounts.length +
+        cards.length +
+        incomes.length +
+        bankLoans.length +
+        moneyLent.length +
+        recurringRules.length
+      );
+    }).catch(console.warn);
+  }, [userProfile, currency, budgetItems, expenses, cards, accounts, incomes, bankLoans, moneyLent, recurringRules, recurringLogs, alerts]);
+
+  const handleForceSyncCache = async () => {
+    await cacheAllFinancialData({
+      userProfile,
+      currency,
+      budgetItems,
+      expenses,
+      cards,
+      accounts,
+      incomes,
+      bankLoans,
+      moneyLent,
+      recurringRules,
+      recurringLogs,
+      alerts,
+    });
+    const stats = await getOfflineCacheStats();
+    setCachedStatsCount(
+      stats.counts.expenses +
+      stats.counts.budgetItems +
+      stats.counts.accounts +
+      stats.counts.cards +
+      stats.counts.incomes +
+      stats.counts.bankLoans +
+      stats.counts.moneyLent +
+      (recurringRules?.length || 0)
+    );
+  };
 
   // Initialize push notification permission status
   useEffect(() => {
@@ -407,6 +620,18 @@ export default function App() {
     } catch {}
   }, [moneyLent]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_recurring_rules", JSON.stringify(recurringRules));
+    } catch {}
+  }, [recurringRules]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_recurring_logs", JSON.stringify(recurringLogs));
+    } catch {}
+  }, [recurringLogs]);
+
   // Handler: Update Subscription Tier (Free vs Pro)
   const handleUpdateSubscription = async (tier: "free" | "pro") => {
     setUserProfile((prev) => ({
@@ -459,6 +684,8 @@ export default function App() {
 
   // Handler: Apply AI Rebalanced Budget Distribution
   const handleApplyRebalancedDistribution = async (newItems: BudgetItem[]) => {
+    if (checkReadOnlyGuard("Applying AI rebalanced budget distribution")) return;
+
     setBudgetItems(newItems);
     try {
       for (const item of newItems) {
@@ -471,6 +698,8 @@ export default function App() {
 
   // Handler: Apply AI Guide blueprint allocation rule to budget estimates
   const handleApplyBlueprintToBudget = async (newItems: BudgetItem[]) => {
+    if (checkReadOnlyGuard("Applying AI guide blueprint to budget")) return;
+
     setBudgetItems(newItems);
     try {
       for (const item of newItems) {
@@ -603,6 +832,14 @@ export default function App() {
           }
         });
         unsubs.push(unsubMoneyLent);
+
+        // 9. Subscribe to Recurring Transaction Rules
+        const unsubRecurring = subscribeRecurringRules(uid, (remoteRules) => {
+          if (remoteRules && remoteRules.length > 0) {
+            setRecurringRules(remoteRules);
+          }
+        });
+        unsubs.push(unsubRecurring);
       } catch (err) {
         console.warn("Firebase initialization warning (using local fallback state):", err);
       }
@@ -667,12 +904,16 @@ export default function App() {
 
   // Handler: Full User Data Reset (Clean Slate for fresh testing)
   const handleResetAllUserData = () => {
+    if (checkReadOnlyGuard("Resetting all financial portfolio data")) return;
+
     setExpenses([]);
     setIncomes([]);
     setCards([]);
     setAccounts([]);
     setBankLoans([]);
     setMoneyLent([]);
+    setRecurringRules([]);
+    setRecurringLogs([]);
     setAlerts([]);
     setBudgetItems([]);
     setUserProfile(EMPTY_USER_PROFILE);
@@ -684,6 +925,8 @@ export default function App() {
     localStorage.setItem("voultix_accounts", JSON.stringify([]));
     localStorage.setItem("voultix_bank_loans", JSON.stringify([]));
     localStorage.setItem("voultix_money_lent", JSON.stringify([]));
+    localStorage.setItem("voultix_recurring_rules", JSON.stringify([]));
+    localStorage.setItem("voultix_recurring_logs", JSON.stringify([]));
     localStorage.setItem("voultix_ocr_drafts", JSON.stringify([]));
     localStorage.setItem("voultix_budget_items", JSON.stringify([]));
     try {
@@ -708,6 +951,8 @@ export default function App() {
 
   // Handler: Confirm Currency Setup
   const handleConfirmCurrency = async (newCurrency: string) => {
+    if (checkReadOnlyGuard("Changing system currency")) return;
+
     setCurrency(newCurrency);
     setUserProfile((prev) => ({
       ...prev,
@@ -725,6 +970,8 @@ export default function App() {
 
   // Handler: Add Expense (from OCR scan or manual) & Trigger Real-Time Alerts
   const handleAddExpense = (newExpenseData: Omit<ExpenseRecord, "id">) => {
+    if (checkReadOnlyGuard("Logging an expense or receipt")) return;
+
     const newId = `exp-${Date.now()}`;
     const newExpense: ExpenseRecord = {
       ...newExpenseData,
@@ -906,6 +1153,8 @@ export default function App() {
     destCategory: BudgetCategory,
     amount: number
   ) => {
+    if (checkReadOnlyGuard("Transferring category funds")) return;
+
     setBudgetItems((prev) =>
       prev.map((item) => {
         if (item.category === sourceCategory) {
@@ -942,6 +1191,8 @@ export default function App() {
 
   // Handler: Month-End Sweep of Unused Budget Surplus
   const handleMonthEndSweep = (sweep: Omit<MonthEndSweepRecord, "id" | "date">) => {
+    if (checkReadOnlyGuard("Executing month-end surplus sweep")) return;
+
     if (sweep.destinationType === "savings") {
       setAccounts((prev) =>
         prev.map((acc) => {
@@ -1000,6 +1251,8 @@ export default function App() {
 
   // Handler: Update Salary & Dynamically Rescale Live Budget
   const handleUpdateSalary = (newSalary: number) => {
+    if (checkReadOnlyGuard("Updating monthly salary")) return;
+
     setUserProfile((prev) => {
       const updated = { ...prev, monthlySalary: newSalary };
       saveUserProfileToFirestore(firebaseUserId, updated).catch(console.warn);
@@ -1021,6 +1274,8 @@ export default function App() {
 
   // Handler: Update Budget Item
   const handleUpdateBudgetItem = (updatedItem: BudgetItem) => {
+    if (checkReadOnlyGuard("Updating budget category limit")) return;
+
     setBudgetItems((prev) => prev.map((item) => (item.id === updatedItem.id ? updatedItem : item)));
     saveBudgetItemToFirestore(firebaseUserId, updatedItem).catch((e) =>
       console.warn("Firebase budget update error:", e)
@@ -1029,6 +1284,8 @@ export default function App() {
 
   // Handler: Add Budget Category
   const handleAddBudgetItem = (newItem: Omit<BudgetItem, "id">) => {
+    if (checkReadOnlyGuard("Adding a budget category")) return;
+
     const itemWithId: BudgetItem = { ...newItem, id: `budget-${Date.now()}` };
     setBudgetItems((prev) => [...prev, itemWithId]);
     saveBudgetItemToFirestore(firebaseUserId, itemWithId).catch((e) =>
@@ -1038,6 +1295,8 @@ export default function App() {
 
   // Handler: Delete Budget Item
   const handleDeleteBudgetItem = (id: string) => {
+    if (checkReadOnlyGuard("Deleting a budget category")) return;
+
     setBudgetItems((prev) => prev.filter((item) => item.id !== id));
     deleteBudgetItemFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase budget delete error:", e)
@@ -1046,6 +1305,8 @@ export default function App() {
 
   // Handler: Delete Expense
   const handleDeleteExpense = (id: string) => {
+    if (checkReadOnlyGuard("Deleting an expense transaction")) return;
+
     const exp = expenses.find((e) => e.id === id);
     if (exp) {
       // Deduct from budget
@@ -1070,6 +1331,8 @@ export default function App() {
 
   // Handler: Cards
   const handleAddCard = (newCard: Omit<PaymentCard, "id">) => {
+    if (checkReadOnlyGuard("Linking a payment card")) return;
+
     const cardWithId: PaymentCard = { ...newCard, id: `card-${Date.now()}` };
     setCards((prev) => [...prev, cardWithId]);
     saveCardToFirestore(firebaseUserId, cardWithId).catch((e) =>
@@ -1077,6 +1340,8 @@ export default function App() {
     );
   };
   const handleDeleteCard = (id: string) => {
+    if (checkReadOnlyGuard("Deleting a payment card")) return;
+
     setCards((prev) => prev.filter((c) => c.id !== id));
     deleteCardFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase card delete error:", e)
@@ -1085,6 +1350,8 @@ export default function App() {
 
   // Handler: Accounts
   const handleAddAccount = (newAcc: Omit<BankAccount, "id">) => {
+    if (checkReadOnlyGuard("Adding a bank account")) return;
+
     const accWithId: BankAccount = { ...newAcc, id: `acc-${Date.now()}` };
     setAccounts((prev) => [...prev, accWithId]);
     saveAccountToFirestore(firebaseUserId, accWithId).catch((e) =>
@@ -1092,6 +1359,8 @@ export default function App() {
     );
   };
   const handleDeleteAccount = (id: string) => {
+    if (checkReadOnlyGuard("Deleting a bank account")) return;
+
     setAccounts((prev) => prev.filter((a) => a.id !== id));
     deleteAccountFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase account delete error:", e)
@@ -1100,6 +1369,8 @@ export default function App() {
 
   // Handler: Incomes
   const handleAddIncome = (newIncome: Omit<IncomeRecord, "id">, creditAccountId?: string) => {
+    if (checkReadOnlyGuard("Logging an income stream")) return;
+
     const incomeWithId: IncomeRecord = { ...newIncome, id: `inc-${Date.now()}` };
     setIncomes((prev) => [incomeWithId, ...prev]);
     saveIncomeToFirestore(firebaseUserId, incomeWithId).catch((e) =>
@@ -1151,6 +1422,8 @@ export default function App() {
 
   // Handler: Receive an existing income stream again (credits account, logs a dated income record)
   const handleReceiveIncomeAgain = (income: IncomeRecord, amount: number, targetAccountId: string) => {
+    if (checkReadOnlyGuard("Recording income stream deposit")) return;
+
     const today = new Date().toISOString().split("T")[0];
     const receivedRecord: IncomeRecord = {
       ...income,
@@ -1183,6 +1456,8 @@ export default function App() {
   };
 
   const handleDeleteIncome = (id: string) => {
+    if (checkReadOnlyGuard("Deleting an income stream")) return;
+
     setIncomes((prev) => prev.filter((i) => i.id !== id));
     deleteIncomeFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase income delete error:", e)
@@ -1191,6 +1466,8 @@ export default function App() {
 
   // Handler: Bank Loans
   const handleAddBankLoan = (newLoan: Omit<BankLoan, "id">) => {
+    if (checkReadOnlyGuard("Adding a bank loan obligation")) return;
+
     const loanWithId: BankLoan = { ...newLoan, id: `loan-${Date.now()}` };
     setBankLoans((prev) => [...prev, loanWithId]);
     saveLoanToFirestore(firebaseUserId, loanWithId).catch((e) =>
@@ -1199,6 +1476,8 @@ export default function App() {
   };
 
   const handleDeleteBankLoan = (id: string) => {
+    if (checkReadOnlyGuard("Deleting a bank loan record")) return;
+
     setBankLoans((prev) => prev.filter((l) => l.id !== id));
     deleteLoanFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase loan delete error:", e)
@@ -1206,6 +1485,8 @@ export default function App() {
   };
 
   const handlePayLoanEmi = (loanId: string, amount: number, sourceAccountId: string) => {
+    if (checkReadOnlyGuard("Paying loan EMI")) return;
+
     // 1. Deduct amount from bank account
     setAccounts((prev) =>
       prev.map((acc) => {
@@ -1263,6 +1544,8 @@ export default function App() {
 
   // Handler: Money Lent to Others ("I Give Others" / Receivables)
   const handleAddMoneyLent = (newRecord: Omit<MoneyLentRecord, "id">, sourceAccountId?: string) => {
+    if (checkReadOnlyGuard("Recording personal money lent")) return;
+
     const recordWithId: MoneyLentRecord = { ...newRecord, id: `lent-${Date.now()}` };
     setMoneyLent((prev) => [recordWithId, ...prev]);
     saveMoneyLentToFirestore(firebaseUserId, recordWithId).catch((e) =>
@@ -1291,6 +1574,8 @@ export default function App() {
   };
 
   const handleDeleteMoneyLent = (id: string) => {
+    if (checkReadOnlyGuard("Deleting money lent record")) return;
+
     setMoneyLent((prev) => prev.filter((m) => m.id !== id));
     deleteMoneyLentFromFirestore(firebaseUserId, id).catch((e) =>
       console.warn("Firebase money lent delete error:", e)
@@ -1302,6 +1587,8 @@ export default function App() {
     repaymentAmount: number,
     destinationAccountId: string
   ) => {
+    if (checkReadOnlyGuard("Recording loan repayment")) return;
+
     let borrowerName = "Borrower";
     setMoneyLent((prev) =>
       prev.map((record) => {
@@ -1351,6 +1638,8 @@ export default function App() {
   };
 
   const handlePayCreditCardBill = (cardId: string, amount: number, sourceAccountId: string) => {
+    if (checkReadOnlyGuard("Paying credit card bill")) return;
+
     setAccounts((prev) =>
       prev.map((acc) => {
         if (acc.id === sourceAccountId) {
@@ -1395,6 +1684,176 @@ export default function App() {
       body: `${formatCurrency(amount, currency)} paid toward ${cardName}.`,
       category: "budget",
     });
+  };
+
+  // Automated Date-Based Recurring Rules Ledger Processing Engine
+  const runAutoLogRecurringCheck = (
+    currentRules: RecurringTransactionRule[],
+    isManualTrigger: boolean = false
+  ) => {
+    const today = formatDate(new Date());
+    const result = processDueRecurringRules(currentRules, today);
+
+    if (result.createdExpenses.length === 0 && result.createdIncomes.length === 0) {
+      if (isManualTrigger) {
+        triggerPushNotification({
+          title: "Recurring Rules Checked 📅",
+          body: "All active recurring rules are up to date. None are due today.",
+          category: "budget",
+        });
+      }
+      return;
+    }
+
+    // Process all created expenses into live ledger & budgets
+    for (const exp of result.createdExpenses) {
+      handleAddExpense(exp);
+    }
+
+    // Process all created incomes into live ledger & accounts
+    for (const inc of result.createdIncomes) {
+      handleAddIncome(inc);
+    }
+
+    // Update rules in state and Firestore
+    setRecurringRules(result.updatedRules);
+    for (const rule of result.updatedRules) {
+      saveRecurringRuleToFirestore(firebaseUserId, rule).catch(console.warn);
+    }
+
+    // Add to execution records
+    setRecurringLogs((prev) => [...result.executionRecords, ...prev]);
+
+    const totalLogged = result.createdExpenses.length + result.createdIncomes.length;
+    triggerPushNotification({
+      title: "🤖 Automated Recurring Rules Executed!",
+      body: `${totalLogged} scheduled transaction${totalLogged > 1 ? "s" : ""} automatically recorded in your ledger.`,
+      category: "budget",
+    });
+  };
+
+  // Run auto-check on startup once after rules are loaded
+  const autoCheckedDateRef = React.useRef<string>("");
+  useEffect(() => {
+    const today = formatDate(new Date());
+    if (recurringRules.length > 0 && autoCheckedDateRef.current !== today) {
+      autoCheckedDateRef.current = today;
+      runAutoLogRecurringCheck(recurringRules, false);
+    }
+  }, [recurringRules]);
+
+  // Handler: Add Recurring Rule
+  const handleAddRecurringRule = (
+    newRuleData: Omit<RecurringTransactionRule, "id" | "createdAt" | "totalLoggedCount">
+  ) => {
+    if (checkReadOnlyGuard("Creating a recurring schedule rule")) return;
+    const newRule: RecurringTransactionRule = {
+      ...newRuleData,
+      id: `rec-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      totalLoggedCount: 0,
+    };
+    setRecurringRules((prev) => [newRule, ...prev]);
+    saveRecurringRuleToFirestore(firebaseUserId, newRule).catch(console.warn);
+
+    triggerPushNotification({
+      title: "Recurring Schedule Created 🔁",
+      body: `"${newRule.name}" scheduled. Auto-logging next due on ${newRule.nextDueDate}.`,
+      category: "budget",
+    });
+  };
+
+  // Handler: Update Recurring Rule
+  const handleUpdateRecurringRule = (updatedRule: RecurringTransactionRule) => {
+    if (checkReadOnlyGuard("Updating a recurring schedule rule")) return;
+    setRecurringRules((prev) => prev.map((r) => (r.id === updatedRule.id ? updatedRule : r)));
+    saveRecurringRuleToFirestore(firebaseUserId, updatedRule).catch(console.warn);
+  };
+
+  // Handler: Delete Recurring Rule
+  const handleDeleteRecurringRule = (ruleId: string) => {
+    if (checkReadOnlyGuard("Deleting a recurring schedule rule")) return;
+    setRecurringRules((prev) => prev.filter((r) => r.id !== ruleId));
+    deleteRecurringRuleFromFirestore(firebaseUserId, ruleId).catch(console.warn);
+  };
+
+  // Handler: Toggle Active / Pause Recurring Rule
+  const handleToggleRecurringRuleActive = (ruleId: string) => {
+    if (checkReadOnlyGuard("Toggling recurring schedule state")) return;
+    setRecurringRules((prev) =>
+      prev.map((r) => {
+        if (r.id === ruleId) {
+          const updated = { ...r, isActive: !r.isActive };
+          saveRecurringRuleToFirestore(firebaseUserId, updated).catch(console.warn);
+          return updated;
+        }
+        return r;
+      })
+    );
+  };
+
+  // Handler: Manual Immediate Run of a Recurring Rule
+  const handleManualExecuteRecurringRule = (rule: RecurringTransactionRule) => {
+    if (checkReadOnlyGuard("Executing recurring transaction now")) return;
+    const today = formatDate(new Date());
+
+    if (rule.type === "expense") {
+      handleAddExpense({
+        date: today,
+        merchantName: rule.name,
+        amount: rule.amount,
+        category: (rule.category as BudgetCategory) || "Other",
+        paymentMethod: rule.paymentMethod || "UPI / Digital Wallet",
+        transactionType: "expense",
+        accountId: rule.accountId,
+        cardId: rule.cardId,
+        notes: `Manual run of recurring rule: ${rule.name}`,
+      });
+    } else {
+      handleAddIncome({
+        sourceName: rule.name,
+        amount: rule.amount,
+        date: today,
+        receivedDate: today,
+        frequency: "Monthly",
+        category: (rule.category as IncomeCategory) || "Salary",
+        destinationAccountId: rule.accountId,
+        isRecurring: true,
+        notes: `Manual run of recurring rule: ${rule.name}`,
+      });
+    }
+
+    const updatedRule: RecurringTransactionRule = {
+      ...rule,
+      lastLoggedDate: today,
+      totalLoggedCount: (rule.totalLoggedCount || 0) + 1,
+    };
+    setRecurringRules((prev) => prev.map((r) => (r.id === rule.id ? updatedRule : r)));
+    saveRecurringRuleToFirestore(firebaseUserId, updatedRule).catch(console.warn);
+
+    const execLog: RecurringExecutionRecord = {
+      id: `exec-${Date.now()}`,
+      ruleId: rule.id,
+      ruleName: rule.name,
+      type: rule.type,
+      amount: rule.amount,
+      category: String(rule.category),
+      executedDate: today,
+      timestamp: new Date().toISOString(),
+      createdRecordId: `manual-${rule.id}`,
+      status: "manual_logged",
+      notes: `Manual execution on ${today}`,
+    };
+    setRecurringLogs((prev) => [execLog, ...prev]);
+  };
+
+  // Handler: Process Due Rules Now Button
+  const handleProcessDueRecurringNow = () => {
+    setIsProcessingDueRecurring(true);
+    setTimeout(() => {
+      runAutoLogRecurringCheck(recurringRules, true);
+      setIsProcessingDueRecurring(false);
+    }, 500);
   };
 
   // Handler: Alerts
@@ -1464,6 +1923,14 @@ export default function App() {
         <div className="absolute top-1/3 left-1/4 w-80 h-80 bg-indigo-100/25 rounded-full blur-3xl" />
       </div>
 
+      {/* Offline Status Top Banner (Reads from localForage IndexedDB in Read-Only Mode) */}
+      <OfflineStatusBanner
+        isOnline={isOnline}
+        isSimulatedOffline={isSimulatedOffline}
+        onOpenOfflineModal={() => setShowOfflineModal(true)}
+        cachedItemsCount={cachedStatsCount}
+      />
+
       {/* Main App Navigation & Security Status */}
       <Navbar
         userProfile={userProfile}
@@ -1489,6 +1956,12 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={changeTab}
         onResetData={() => setShowResetDataModal(true)}
+        isMobileMenuOpen={showMobileMoreSheet}
+        onToggleMobileMenu={() => setShowMobileMoreSheet(!showMobileMoreSheet)}
+        isOnline={isOnline}
+        isSimulatedOffline={isSimulatedOffline}
+        isReadOnlyMode={isReadOnlyMode}
+        onOpenOfflineModal={() => setShowOfflineModal(true)}
       />
 
       {/* Real-time Budget Alerts Banner (Positioned beneath Navbar) */}
@@ -1511,40 +1984,40 @@ export default function App() {
 
       {/* Single system notice slot: vault lock takes priority over the push prompt */}
       {!isVaultUnlocked ? (
-        <div className="bg-slate-950/90 text-white backdrop-blur-md py-2.5 px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
+        <div className="bg-slate-950/90 text-white backdrop-blur-md py-2 px-3 sm:px-4 text-xs flex items-center justify-between border-b border-slate-800 shadow-inner">
           <div className="flex items-center gap-2 max-w-7xl mx-auto w-full">
             <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>
-              <strong>Balances are hidden.</strong> Sensitive amounts are masked with ••••.
+            <span className="truncate text-[11px] sm:text-xs">
+              <strong>Balances hidden.</strong> <span className="hidden sm:inline">Sensitive amounts are masked with ••••.</span>
             </span>
             <button
               onClick={() => setShowAuthModal(true)}
-              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-bold"
+              className="ml-auto underline text-emerald-400 hover:text-emerald-300 font-bold shrink-0 text-[11px] sm:text-xs cursor-pointer"
             >
               Verify to unmask
             </button>
           </div>
         </div>
       ) : showPushPromptBanner && pushPermission === "default" ? (
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-4 py-2.5 text-xs border-b border-indigo-500/30 shadow-sm animate-fadeIn">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-3 sm:px-4 py-2.5 text-xs border-b border-indigo-500/30 shadow-sm animate-fadeIn">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
                 <BellRing className="w-3.5 h-3.5" />
               </div>
-              <div className="text-xs">
+              <div className="text-xs truncate">
                 <span className="font-bold text-white">Get push alerts:</span>
                 <span className="text-slate-300 ml-1.5 hidden md:inline">
                   Budget limits, salary deposits and loan reminders on this device.
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 id="banner-enable-push-btn"
                 onClick={handleEnablePushFromPrompt}
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-3 sm:px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer text-xs"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Enable</span>
@@ -1577,6 +2050,7 @@ export default function App() {
             incomes={incomes}
             loans={bankLoans}
             moneyLent={moneyLent}
+            recurringRules={recurringRules}
             currency={currency}
             isVaultUnlocked={isVaultUnlocked}
             onOpenAdvisor={() => openAiAdvisorDrawer()}
@@ -1585,6 +2059,27 @@ export default function App() {
             onAddManualExpense={handleAddExpense}
             onAddIncome={handleAddIncome}
             categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
+          />
+        )}
+
+        {/* Tab: Recurring Transactions & Automated Rules */}
+        {activeTab === "recurring" && (
+          <RecurringTransactions
+            recurringRules={recurringRules}
+            executionLogs={recurringLogs}
+            currency={currency}
+            isVaultUnlocked={isVaultUnlocked}
+            categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
+            incomeCategories={DEFAULT_INCOME_CATEGORIES}
+            accounts={accounts}
+            cards={cards}
+            onAddRule={handleAddRecurringRule}
+            onUpdateRule={handleUpdateRecurringRule}
+            onDeleteRule={handleDeleteRecurringRule}
+            onToggleRuleActive={handleToggleRecurringRuleActive}
+            onManualExecuteRule={handleManualExecuteRecurringRule}
+            onProcessDueNow={handleProcessDueRecurringNow}
+            isProcessingDue={isProcessingDueRecurring}
           />
         )}
 
@@ -1598,6 +2093,7 @@ export default function App() {
             onAddIncome={handleAddIncome}
             onDeleteIncome={handleDeleteIncome}
             onReceiveIncomeAgain={handleReceiveIncomeAgain}
+            onNavigateToRecurring={() => changeTab("recurring")}
           />
         )}
 
@@ -1630,6 +2126,8 @@ export default function App() {
             loans={bankLoans}
             moneyLent={moneyLent}
             cards={cards}
+            incomes={incomes}
+            accounts={accounts}
             currency={currency}
             isVaultUnlocked={isVaultUnlocked}
             onOpenAdvisorDrawer={(prompt) => openAiAdvisorDrawer(prompt)}
@@ -1864,205 +2362,450 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Mobile More Sheet Drawer (Mobile Screens < md) */}
+      {/* Mobile Navigation Drawer / Menu (Mobile Screens < md) */}
       {showMobileMoreSheet && (
         <div 
           className="md:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex flex-col justify-end animate-in fade-in duration-200"
           onClick={() => setShowMobileMoreSheet(false)}
         >
           <div
-            className="bg-white rounded-t-3xl border-t border-slate-200 p-5 pb-safe shadow-2xl max-h-[85dvh] overflow-y-auto"
+            className="bg-white rounded-t-3xl border-t border-slate-200 p-4 sm:p-5 pb-safe shadow-2xl max-h-[88dvh] overflow-y-auto space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Grab bar */}
-            <div className="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mb-4" />
+            <div className="w-12 h-1.5 bg-slate-300 rounded-full mx-auto" />
 
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900 font-display">All Tools</h3>
-                <p className="text-[11px] text-slate-500">Everything else in Voultix</p>
+            {/* Header with Title and Close Button */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 font-display">Navigation & Tools</h3>
+                  <p className="text-[10px] text-slate-400">Quick access to all 10 Voultix hubs</p>
+                </div>
               </div>
               <button
                 type="button"
+                id="close-mobile-menu-btn"
                 onClick={() => setShowMobileMoreSheet(false)}
-                className="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800"
+                className="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer"
+                aria-label="Close Menu"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 mb-4">
-              <button
-                type="button"
-                id="mobile-drawer-income-btn"
-                onClick={() => {
-                  changeTab("income");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "income"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <TrendingUp className="w-5 h-5 text-emerald-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Incomes & Inflow</div>
-                  <div className="text-[10px] text-slate-400">Salary & Retainers</div>
+            {/* Available Balance Executive Summary Card */}
+            <div className="p-3 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl text-white shadow-sm border border-slate-800">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Available Portfolio Balance
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleVaultLock}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/90 text-[10px] font-bold text-slate-300 hover:text-white border border-slate-700/60 cursor-pointer"
+                >
+                  {isVaultUnlocked ? (
+                    <>
+                      <Unlock className="w-3 h-3 text-emerald-400" />
+                      <span>Unlocked</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3 h-3 text-amber-400" />
+                      <span>Masked</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <div className="text-xl font-extrabold font-display tracking-tight text-emerald-400">
+                  {isVaultUnlocked ? formatCurrency(totalAccountBalances, currency) : "••••••••"}
                 </div>
-              </button>
-
-              <button
-                type="button"
-                id="mobile-drawer-loans-btn"
-                onClick={() => {
-                  changeTab("loans");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "loans"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <HandCoins className="w-5 h-5 text-indigo-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Loans & Lent</div>
-                  <div className="text-[10px] text-slate-400">Debts & Receivables</div>
+                <div className="text-[11px] text-slate-300 flex items-center gap-2">
+                  <span>{cards.length} cards</span>
+                  <span>•</span>
+                  <span>{accounts.length} accounts</span>
                 </div>
-              </button>
-
-              <button
-                type="button"
-                id="mobile-drawer-ai-guide-btn"
-                onClick={() => {
-                  changeTab("ai_guide");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "ai_guide"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <Compass className="w-5 h-5 text-teal-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">AI Spending Guide</div>
-                  <div className="text-[10px] text-slate-400">Speedometer & 50/30/20</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  changeTab("analytics");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "analytics"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <PieChart className="w-5 h-5 text-emerald-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Visual Analytics</div>
-                  <div className="text-[10px] text-slate-400">Charts & Trends</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  changeTab("accounts");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "accounts"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <Landmark className="w-5 h-5 text-teal-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Cards & Accounts</div>
-                  <div className="text-[10px] text-slate-400">Bank Portfolios</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  changeTab("investment");
-                  setShowMobileMoreSheet(false);
-                }}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  activeTab === "investment"
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                    : "bg-slate-50 border-slate-200/80 text-slate-700"
-                }`}
-              >
-                <TrendingUp className="w-5 h-5 text-indigo-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Investment Advisor</div>
-                  <div className="text-[10px] text-slate-400">SIP & Risk Strategy</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreSheet(false);
-                  openAiAdvisorDrawer();
-                }}
-                className="p-3 rounded-2xl border border-indigo-200/90 bg-indigo-50/80 text-indigo-950 text-left flex flex-col justify-between transition-all"
-              >
-                <Sparkles className="w-5 h-5 text-indigo-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">AI Copilot Chat</div>
-                  <div className="text-[10px] text-indigo-600">Contextual Advice</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreSheet(false);
-                  setShowPushNotificationModal(true);
-                }}
-                className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex flex-col justify-between"
-              >
-                <BellRing className="w-5 h-5 text-slate-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Push Alerts Center</div>
-                  <div className="text-[10px] text-slate-400">Configure Web Push</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreSheet(false);
-                  setShowCurrencyModal(true);
-                }}
-                className="p-3 rounded-2xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex flex-col justify-between"
-              >
-                <Coins className="w-5 h-5 text-slate-600 mb-2" />
-                <div>
-                  <div className="text-xs font-bold">Active Currency</div>
-                  <div className="text-[10px] text-slate-400 font-mono font-bold text-emerald-600">{currency} (Tap to change)</div>
-                </div>
-              </button>
+              </div>
             </div>
 
+            {/* Section 1: Everyday Essentials (5 Primary Tabs) */}
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Everyday Essentials
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {/* 1. Overview */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-overview"
+                  onClick={() => {
+                    changeTab("overview");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "overview"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Dashboard</div>
+                    <div className="text-[9px] text-slate-400 truncate">Financial Overview</div>
+                  </div>
+                </button>
+
+                {/* 2. Daily Activity */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-daily"
+                  onClick={() => {
+                    changeTab("daily_expenses");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "daily_expenses"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <Receipt className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Daily Activity</div>
+                    <div className="text-[9px] text-slate-400 truncate">Expenses & Incomes</div>
+                  </div>
+                </button>
+
+                {/* 3. Budget Planner */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-budget"
+                  onClick={() => {
+                    changeTab("budget_planner");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "budget_planner"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <Wallet className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Budget Planner</div>
+                    <div className="text-[9px] text-slate-400 truncate">Monthly Limits</div>
+                  </div>
+                </button>
+
+                {/* 4. Accounts & Cards */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-accounts"
+                  onClick={() => {
+                    changeTab("accounts");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "accounts"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <Landmark className="w-4 h-4 text-teal-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Accounts & Cards</div>
+                    <div className="text-[9px] text-slate-400 truncate">Portfolio & Banks</div>
+                  </div>
+                </button>
+
+                {/* 5. Scan Receipt (Spans full width for emphasis) */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-ocr"
+                  onClick={() => {
+                    changeTab("ocr_scanner");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`col-span-2 p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                    activeTab === "ocr_scanner"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                      <Camera className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">Receipt OCR Scanner</div>
+                      <div className="text-[9px] text-slate-400">Instant AI receipt digitization</div>
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    AI Auto
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Section 2: Wealth & Advanced Intelligence (5 Secondary Tabs) */}
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Wealth & Advanced Intelligence
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {/* Recurring Rules Hub */}
+                <button
+                  type="button"
+                  id="mobile-drawer-recurring-btn"
+                  onClick={() => {
+                    changeTab("recurring");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "recurring"
+                      ? "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <Repeat className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Recurring Rules</div>
+                    <div className="text-[9px] text-slate-400 truncate">Automated Schedules</div>
+                  </div>
+                </button>
+
+                {/* 6. Income Hub */}
+                <button
+                  type="button"
+                  id="mobile-drawer-income-btn"
+                  onClick={() => {
+                    changeTab("income");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "income"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <TrendingUp className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Income Hub</div>
+                    <div className="text-[9px] text-slate-400 truncate">Salary & Inflows</div>
+                  </div>
+                </button>
+
+                {/* 7. Loans & Lent */}
+                <button
+                  type="button"
+                  id="mobile-drawer-loans-btn"
+                  onClick={() => {
+                    changeTab("loans");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "loans"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <HandCoins className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Loans & Lent</div>
+                    <div className="text-[9px] text-slate-400 truncate">EMI & Debts</div>
+                  </div>
+                </button>
+
+                {/* 8. AI Spending Guide */}
+                <button
+                  type="button"
+                  id="mobile-drawer-ai-guide-btn"
+                  onClick={() => {
+                    changeTab("ai_guide");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "ai_guide"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <Compass className="w-4 h-4 text-teal-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Spending Guide</div>
+                    <div className="text-[9px] text-slate-400 truncate">50/30/20 Rule</div>
+                  </div>
+                </button>
+
+                {/* 9. Visual Analytics */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-analytics"
+                  onClick={() => {
+                    changeTab("analytics");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    activeTab === "analytics"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <PieChart className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Visual Analytics</div>
+                    <div className="text-[9px] text-slate-400 truncate">Cash Flow Trends</div>
+                  </div>
+                </button>
+
+                {/* 10. Investment Advisor */}
+                <button
+                  type="button"
+                  id="mobile-drawer-tab-investment"
+                  onClick={() => {
+                    changeTab("investment");
+                    setShowMobileMoreSheet(false);
+                  }}
+                  className={`col-span-2 p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                    activeTab === "investment"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">AI Investment Advisor</div>
+                      <div className="text-[9px] text-slate-400">SIP Calculator & Wealth Blueprint</div>
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">
+                    Advisor
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Section 3: Quick Settings & Controls */}
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Quick Tools & Preferences
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    openAiAdvisorDrawer();
+                  }}
+                  className="p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/80 text-indigo-950 text-left flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">AI Copilot Chat</div>
+                    <div className="text-[9px] text-indigo-600 truncate">Ask Advisor</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    setShowPushNotificationModal(true);
+                  }}
+                  className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex items-center gap-2 cursor-pointer"
+                >
+                  <BellRing className="w-4 h-4 text-slate-600 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Push Alerts</div>
+                    <div className="text-[9px] text-slate-400 truncate">Notification Center</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    setShowCurrencyModal(true);
+                  }}
+                  className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 text-left flex items-center gap-2 cursor-pointer"
+                >
+                  <Coins className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Currency: {currency}</div>
+                    <div className="text-[9px] text-slate-400 truncate">Tap to switch</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    setShowResetDataModal(true);
+                  }}
+                  className="p-2.5 rounded-xl border border-rose-200/80 bg-rose-50/60 text-rose-800 text-left flex items-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">Reset Data</div>
+                    <div className="text-[9px] text-rose-600 truncate">Clear sample data</div>
+                  </div>
+                </button>
+
+                {/* IndexedDB Offline Storage Status & Test Controls */}
+                <button
+                  type="button"
+                  id="mobile-drawer-offline-storage-btn"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    setShowOfflineModal(true);
+                  }}
+                  className={`col-span-2 p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                    isReadOnlyMode
+                      ? "border-amber-300 bg-amber-50 text-amber-900 shadow-2xs"
+                      : "border-slate-200/80 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-2xs ${
+                      isReadOnlyMode ? "bg-amber-600 text-white" : "bg-emerald-600 text-white"
+                    }`}>
+                      {isReadOnlyMode ? <WifiOff className="w-4 h-4" /> : <Database className="w-4 h-4" />}
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">IndexedDB Offline Storage</div>
+                      <div className="text-[9px] text-slate-500">
+                        {isReadOnlyMode ? "Read-Only Mode Active · Local Data" : "localForage Cache Active & Synced"}
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${
+                    isReadOnlyMode ? "bg-amber-200 text-amber-900" : "bg-emerald-100 text-emerald-800"
+                  }`}>
+                    {isReadOnlyMode ? "Offline" : "Synced"}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Footer Links: Admin Portal & Landing Page */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <button
                 type="button"
+                id="mobile-drawer-admin-btn"
                 onClick={() => {
                   setShowMobileMoreSheet(false);
                   navigateToAdmin();
                 }}
-                className="inline-flex items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
               >
                 <Shield className="w-4 h-4 text-indigo-600" />
                 <span>Admin Console</span>
@@ -2073,7 +2816,7 @@ export default function App() {
                   setShowMobileMoreSheet(false);
                   navigateToLanding();
                 }}
-                className="text-xs text-slate-500 font-semibold"
+                className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
               >
                 Home Page
               </button>
@@ -2095,6 +2838,11 @@ export default function App() {
         monthlySavings={calculatedMetrics.monthlySavings}
         budgetItems={budgetItems}
         accounts={accounts}
+        loans={bankLoans}
+        incomes={incomes}
+        cards={cards}
+        moneyLent={moneyLent}
+        expenses={expenses}
         userId={firebaseUserId}
         userTier={userProfile.subscriptionTier || "free"}
         initialPrompt={aiAdvisorInitialPrompt}
@@ -2212,6 +2960,25 @@ export default function App() {
           changeTab(tab);
           setShowPushNotificationModal(false);
         }}
+      />
+
+      {/* IndexedDB Offline Storage & Local Cache Inspector Modal */}
+      <OfflineStatusModal
+        isOpen={showOfflineModal}
+        onClose={() => setShowOfflineModal(false)}
+        isOnline={isOnline}
+        isSimulatedOffline={isSimulatedOffline}
+        onToggleSimulateOffline={handleToggleSimulateOffline}
+        onForceSyncCache={handleForceSyncCache}
+        currency={currency}
+      />
+
+      {/* Action Blocked in Read-Only Mode Explanation Modal */}
+      <ReadOnlyWarningModal
+        isOpen={showReadOnlyWarning}
+        onClose={() => setShowReadOnlyWarning(false)}
+        actionName={readOnlyActionName}
+        onOpenOfflineInfo={() => setShowOfflineModal(true)}
       />
 
       {/* Professional Footer */}

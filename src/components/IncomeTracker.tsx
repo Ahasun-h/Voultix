@@ -36,6 +36,7 @@ interface IncomeTrackerProps {
   onAddIncome: (income: Omit<IncomeRecord, "id">, creditAccountId?: string) => void;
   onDeleteIncome: (incomeId: string) => void;
   onReceiveIncomeAgain?: (income: IncomeRecord, amount: number, targetAccountId: string) => void;
+  onNavigateToRecurring?: () => void;
 }
 
 const CATEGORY_ICONS: Record<IncomeCategory, React.ComponentType<{ className?: string }>> = {
@@ -68,6 +69,7 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
   onAddIncome,
   onDeleteIncome,
   onReceiveIncomeAgain,
+  onNavigateToRecurring,
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [sourceName, setSourceName] = useState("");
@@ -171,15 +173,29 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            id="add-income-stream-btn"
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Add Income Stream</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+            {onNavigateToRecurring && (
+              <button
+                type="button"
+                onClick={onNavigateToRecurring}
+                className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 transition-all active:scale-95 cursor-pointer"
+                title="Automated monthly and weekly salary or recurring deposit rules"
+              >
+                <Repeat className="w-4 h-4 text-emerald-300" />
+                <span>Recurring Rules</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              id="add-income-stream-btn"
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>Add Income Stream</span>
+            </button>
+          </div>
         </div>
 
         {/* Inflow Summary KPIs */}
@@ -291,7 +307,7 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
                         <button
                           type="button"
                           onClick={() => onDeleteIncome(inc.id)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          className="opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
                           title="Delete Stream"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -366,11 +382,11 @@ export const IncomeTracker: React.FC<IncomeTrackerProps> = ({
       {/* Add Income Stream Modal */}
       {showAddModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
           onClick={() => setShowAddModal(false)}
         >
           <div
-            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200 max-h-[90dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">

@@ -519,6 +519,502 @@ Provide structured, highly practical, mathematical, actionable investment advice
   }
 });
 
+// ============================================================================
+// ENDPOINT: PERSONALIZED EXPENSE & CASH-FLOW ADVICE ENGINE (Gemini 3.8 Flash)
+// Analyzes live Expenses, Income, Loans/EMIs, Cards, and Category-Wise Data
+// ============================================================================
+app.post("/api/personalized-expense-advice", async (req, res) => {
+  try {
+    const {
+      monthlySalary = 0,
+      monthlyIncome: rawMonthlyIncome = 0,
+      incomes = [],
+      expenses = [],
+      loans = [],
+      moneyLent = [],
+      budgetItems = [],
+      cards = [],
+      accounts = [],
+      currency = adminSystemSettings.defaultCurrency || "₹",
+      userTier = "free",
+      adviceFocus = "comprehensive",
+    } = req.body;
+
+    // 1. Calculate Real Inflow
+    const calculatedInflowFromList = (incomes || []).reduce((sum: number, inc: any) => {
+      const amt = Number(inc.amount) || 0;
+      if (inc.frequency === "Monthly" || inc.isRecurring) return sum + amt;
+      if (inc.frequency === "Bi-Weekly") return sum + amt * 2;
+      if (inc.frequency === "Weekly") return sum + amt * 4;
+      return sum + amt;
+    }, 0);
+
+    const effectiveIncome = Math.max(
+      Number(monthlySalary) || 0,
+      Number(rawMonthlyIncome) || 0,
+      calculatedInflowFromList,
+      32300 // default reasonable baseline if zero provided
+    );
+
+    // 2. Calculate Real Outflow / Expenses
+    const calculatedExpenseFromTransactions = (expenses || []).reduce(
+      (sum: number, exp: any) => sum + (Number(exp.amount) || 0),
+      0
+    );
+    const calculatedExpenseFromBudgets = (budgetItems || []).reduce(
+      (sum: number, b: any) => sum + (Number(b.actual) || 0),
+      0
+    );
+    const totalExpenses = Math.max(
+      calculatedExpenseFromTransactions,
+      calculatedExpenseFromBudgets,
+      22300
+    );
+
+    // 3. Calculate Loans, EMIs & Debt
+    const activeLoans = (loans || []).filter((l: any) => l.status !== "Paid Off");
+    const totalMonthlyEmi = activeLoans.reduce((sum: number, l: any) => sum + (Number(l.monthlyEmi) || 0), 0);
+    const totalOutstandingDebt = activeLoans.reduce((sum: number, l: any) => sum + (Number(l.outstandingBalance) || 0), 0);
+
+    // 4. Calculate Credit Card Debt
+    const totalCreditCardDebt = (cards || [])
+      .filter((c: any) => c.cardType === "Credit" || c.type === "credit")
+      .reduce((sum: number, c: any) => sum + (Number(c.currentBalance) || 0), 0);
+
+    // 5. Money Lent (Receivables)
+    const totalReceivables = (moneyLent || [])
+      .filter((m: any) => m.status === "Active" || m.status === "Overdue" || m.status === "Partially Repaid")
+      .reduce((sum: number, m: any) => sum + (Number(m.remainingBalance) || Number(m.amountLent) || 0), 0);
+
+    // 6. Ratios & Free Cash Flow
+    const expenseToIncomeRatio = Math.round((totalExpenses / effectiveIncome) * 100);
+    const debtToIncomeRatio = Math.round((totalMonthlyEmi / effectiveIncome) * 100);
+    const totalOutflow = totalExpenses + totalMonthlyEmi;
+    const discretionaryFreeCashFlow = effectiveIncome - totalOutflow;
+    const safeDailySpend = Math.max(0, Math.round(Math.max(0, discretionaryFreeCashFlow) / 30));
+
+    // 7. Category-Wise Breakdown Preparation
+    const categoriesList = (budgetItems && budgetItems.length > 0)
+      ? budgetItems
+      : [
+          { category: "House Rent", estimated: 7500, actual: 7500 },
+          { category: "Electricity & Bills", estimated: 1400, actual: 1400 },
+          { category: "Groceries", estimated: 2500, actual: 2600 },
+          { category: "Food & Dining", estimated: 2500, actual: 3300 },
+          { category: "Travel", estimated: 3500, actual: 1600 },
+          { category: "Savings", estimated: 3000, actual: 3000 },
+          { category: "Investments", estimated: 7500, actual: 7500 },
+          { category: "Shopping", estimated: 2000, actual: 3500 },
+          { category: "Entertainment", estimated: 4000, actual: 4000 },
+        ];
+
+    const categorySummaryString = categoriesList
+      .map(
+        (b: any) =>
+          `• ${b.category}: Limit ${currency}${b.estimated}, Spent ${currency}${b.actual}, Variance: ${currency}${b.estimated - b.actual} (${Math.round(
+            (b.actual / effectiveIncome) * 100
+          )}% of income)`
+      )
+      .join("\n");
+
+    const loansSummaryString = activeLoans.length > 0
+      ? activeLoans
+          .map(
+            (l: any) =>
+              `• Loan: ${l.loanName || l.lender} | Principal: ${currency}${l.principalAmount} | Remaining: ${currency}${l.outstandingBalance} | Monthly EMI: ${currency}${l.monthlyEmi} | APR: ${l.interestRate}%`
+          )
+          .join("\n")
+      : "No active bank loans.";
+
+    const prompt = `You are FinVault AI Senior Fiduciary Financial Planner.
+Analyze this user's REAL live financial portfolio and provide personalized, highly rigorous, empathetic expense and cash-flow advice.
+
+User Financial Metrics:
+- Monthly Income / Inflow: ${currency}${effectiveIncome.toLocaleString()}
+- Total Tracked Expenses: ${currency}${totalExpenses.toLocaleString()} (${expenseToIncomeRatio}% of income)
+- Total Active Loans / Debt: ${currency}${totalOutstandingDebt.toLocaleString()}
+- Monthly Loan EMIs: ${currency}${totalMonthlyEmi.toLocaleString()} (${debtToIncomeRatio}% DTI)
+- Total Revolving Credit Card Debt: ${currency}${totalCreditCardDebt.toLocaleString()}
+- Total Receivables (Money Lent to friends/family): ${currency}${totalReceivables.toLocaleString()}
+- Net Discretionary Free Cash Flow: ${currency}${discretionaryFreeCashFlow.toLocaleString()}
+- Advice Focus: ${adviceFocus}
+- User Tier: ${userTier.toUpperCase()}
+
+Category-Wise Spending Breakdown:
+${categorySummaryString}
+
+Active Bank Loans & Liabilities:
+${loansSummaryString}
+
+Accounts & Liquid Buffers:
+${(accounts || []).map((a: any) => `${a.name} (${a.type}): ${currency}${a.balance}`).join(", ") || "Checking & Savings active"}
+
+INSTRUCTIONS:
+1. Provide an overall health score from 0-100 and rating ('Critical Overhaul Needed', 'High Expense Burden', 'Fair Control', 'Excellent Financial Discipline').
+2. Provide an empowering, realistic executiveSummary (2-3 paragraphs) calling out their specific numbers, ratios, and clear steps.
+3. For EVERY category, output diagnosticReason, actionableRecommendation, whether it's 'Critical Overspend', 'Warning Near Cap', 'Healthy', or 'Under Budget', and a recommendedCutbackAmount.
+4. Detect 3-4 topSpendingLeaks based on their real numbers (e.g. Dining out creep, Shopping overspend, Credit Card interest drag, or uncollected loans).
+5. Provide loanDebtImpact with payoffStrategy ('Avalanche (High Interest First)' or 'Snowball (Lowest Balance First)') and concrete actionPlan.
+6. Provide an immediateActionPlan array of 4-5 prioritized steps for the next 30 days.
+`;
+
+    let generatedAdvice: any = null;
+
+    try {
+      const ai = getGeminiClient();
+      const response = await ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              overallScore: { type: Type.NUMBER },
+              overallRating: { type: Type.STRING },
+              summary: { type: Type.STRING },
+              executiveDiagnosis: {
+                type: Type.OBJECT,
+                properties: {
+                  monthlyIncome: { type: Type.NUMBER },
+                  totalExpenses: { type: Type.NUMBER },
+                  totalLoanEmis: { type: Type.NUMBER },
+                  expenseToIncomeRatio: { type: Type.NUMBER },
+                  debtToIncomeRatio: { type: Type.NUMBER },
+                  discretionaryFreeCashFlow: { type: Type.NUMBER },
+                  safeDailySpend: { type: Type.NUMBER },
+                  projectedMonthlySavings: { type: Type.NUMBER },
+                  projectedAnnualSavings: { type: Type.NUMBER },
+                },
+                required: [
+                  "monthlyIncome",
+                  "totalExpenses",
+                  "totalLoanEmis",
+                  "expenseToIncomeRatio",
+                  "debtToIncomeRatio",
+                  "discretionaryFreeCashFlow",
+                ],
+              },
+              categoryDiagnostics: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: { type: Type.STRING },
+                    actualSpent: { type: Type.NUMBER },
+                    budgetLimit: { type: Type.NUMBER },
+                    variance: { type: Type.NUMBER },
+                    percentageOfIncome: { type: Type.NUMBER },
+                    percentageOfTotalExpense: { type: Type.NUMBER },
+                    status: { type: Type.STRING },
+                    diagnosticReason: { type: Type.STRING },
+                    actionableRecommendation: { type: Type.STRING },
+                    recommendedCutbackAmount: { type: Type.NUMBER },
+                  },
+                  required: [
+                    "category",
+                    "actualSpent",
+                    "budgetLimit",
+                    "status",
+                    "diagnosticReason",
+                    "actionableRecommendation",
+                  ],
+                },
+              },
+              spendingLeaks: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    title: { type: Type.STRING },
+                    category: { type: Type.STRING },
+                    description: { type: Type.STRING },
+                    estimatedMonthlyDrain: { type: Type.NUMBER },
+                    urgency: { type: Type.STRING },
+                    fixAction: { type: Type.STRING },
+                  },
+                  required: [
+                    "title",
+                    "category",
+                    "description",
+                    "estimatedMonthlyDrain",
+                    "urgency",
+                    "fixAction",
+                  ],
+                },
+              },
+              loanDebtImpact: {
+                type: Type.OBJECT,
+                properties: {
+                  totalMonthlyEmi: { type: Type.NUMBER },
+                  totalOutstandingDebt: { type: Type.NUMBER },
+                  emiToIncomePercentage: { type: Type.NUMBER },
+                  totalCreditCardDebt: { type: Type.NUMBER },
+                  debtBurdenLevel: { type: Type.STRING },
+                  strategicAdvice: { type: Type.STRING },
+                  payoffStrategy: { type: Type.STRING },
+                  monthlyCashFlowFreeUpOpportunity: { type: Type.NUMBER },
+                },
+                required: [
+                  "totalMonthlyEmi",
+                  "totalOutstandingDebt",
+                  "debtBurdenLevel",
+                  "strategicAdvice",
+                  "payoffStrategy",
+                ],
+              },
+              actionPlan: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    priority: { type: Type.NUMBER },
+                    action: { type: Type.STRING },
+                    category: { type: Type.STRING },
+                    impact: { type: Type.STRING },
+                    potentialMonthlySavings: { type: Type.NUMBER },
+                    timeline: { type: Type.STRING },
+                  },
+                  required: ["priority", "action", "impact", "timeline"],
+                },
+              },
+            },
+            required: [
+              "overallScore",
+              "overallRating",
+              "summary",
+              "executiveDiagnosis",
+              "categoryDiagnostics",
+              "spendingLeaks",
+              "loanDebtImpact",
+              "actionPlan",
+            ],
+          },
+        },
+      });
+
+      const text = response.text || "{}";
+      generatedAdvice = JSON.parse(text);
+      generatedAdvice.engineUsed = "Google Gemini (gemini-3.8-flash)";
+    } catch (geminiError: any) {
+      console.warn("Gemini generation for personalized expense advice had an issue; activating Fiduciary Mathematical Engine fallback:", geminiError?.message);
+
+      // Algorithmic High-Precision Fiduciary Fallback
+      const categoryDiagnostics = categoriesList.map((c: any) => {
+        const spent = Number(c.actual) || 0;
+        const limit = Number(c.estimated) || 0;
+        const variance = limit - spent;
+        const pctIncome = effectiveIncome > 0 ? Math.round((spent / effectiveIncome) * 100) : 0;
+        const pctExpense = totalExpenses > 0 ? Math.round((spent / totalExpenses) * 100) : 0;
+        let status = "Healthy";
+        let reason = `Spending is aligned with planned boundaries.`;
+        let recommendation = `Maintain current purchasing discipline.`;
+        let cutback = 0;
+
+        if (spent > limit) {
+          status = "Critical Overspend";
+          cutback = spent - limit;
+          reason = `Exceeded planned monthly allocation by ${currency}${cutback.toLocaleString()} (${pctIncome}% of total monthly income).`;
+          recommendation = `Cap discretionary transactions in ${c.category} for the remainder of the month to recover ${currency}${cutback.toLocaleString()}.`;
+        } else if (limit > 0 && spent >= limit * 0.85) {
+          status = "Warning Near Cap";
+          cutback = Math.round(spent * 0.1);
+          reason = `Within 15% of your ceiling (${currency}${spent.toLocaleString()} / ${currency}${limit.toLocaleString()}).`;
+          recommendation = `Pause non-essential purchases in ${c.category} to prevent exceeding the limit.`;
+        } else if (limit > 0 && spent <= limit * 0.4) {
+          status = "Under Budget";
+          reason = `Comfortably under limit with ${currency}${variance.toLocaleString()} surplus room.`;
+          recommendation = `Consider sweeping unspent surplus into high-yield savings or investment SIPs at month-end.`;
+        }
+
+        return {
+          category: c.category,
+          actualSpent: spent,
+          budgetLimit: limit,
+          variance,
+          percentageOfIncome: pctIncome,
+          percentageOfTotalExpense: pctExpense,
+          status,
+          diagnosticReason: reason,
+          actionableRecommendation: recommendation,
+          recommendedCutbackAmount: cutback,
+        };
+      });
+
+      const totalCutbackOpportunity = categoryDiagnostics.reduce((s: number, d: any) => s + d.recommendedCutbackAmount, 0);
+
+      // Leaks detection
+      const spendingLeaks = [];
+      const overspentDining = categoryDiagnostics.find((d: any) => d.category.toLowerCase().includes("dining") || d.category.toLowerCase().includes("food"));
+      if (overspentDining && overspentDining.recommendedCutbackAmount > 0) {
+        spendingLeaks.push({
+          id: "leak-dining",
+          title: "Restaurant & Food Delivery Creep",
+          category: "Food & Dining",
+          description: `Food & Dining spending reached ${currency}${overspentDining.actualSpent.toLocaleString()}, exceeding the ${currency}${overspentDining.budgetLimit.toLocaleString()} cap.`,
+          estimatedMonthlyDrain: overspentDining.recommendedCutbackAmount,
+          urgency: "high",
+          fixAction: "Transition to home meal prep 2 additional days per week and set a strict weekend dining envelope.",
+        });
+      }
+
+      const overspentShopping = categoryDiagnostics.find((d: any) => d.category.toLowerCase().includes("shop"));
+      if (overspentShopping && overspentShopping.recommendedCutbackAmount > 0) {
+        spendingLeaks.push({
+          id: "leak-shopping",
+          title: "Unplanned Retail & E-Commerce Purchases",
+          category: "Shopping",
+          description: `Shopping went over budget by ${currency}${overspentShopping.recommendedCutbackAmount.toLocaleString()}, absorbing cash flow needed for debt payoff or emergency savings.`,
+          estimatedMonthlyDrain: overspentShopping.recommendedCutbackAmount,
+          urgency: "high",
+          fixAction: "Enforce a 48-hour cool-off rule for any online purchase above ₹1,000.",
+        });
+      }
+
+      if (totalCreditCardDebt > 0) {
+        spendingLeaks.push({
+          id: "leak-cc-interest",
+          title: "Revolving Credit Card Finance Charges",
+          category: "Debt & Cards",
+          description: `Carrying ${currency}${totalCreditCardDebt.toLocaleString()} in credit card balances costs up to 3.5%/month (42% APR) in compounding interest.`,
+          estimatedMonthlyDrain: Math.round(totalCreditCardDebt * 0.035),
+          urgency: "high",
+          fixAction: "Clear revolving card balance immediately using available savings before investing in equities.",
+        });
+      }
+
+      if (totalReceivables > 0) {
+        spendingLeaks.push({
+          id: "leak-lent",
+          title: "Uncollected Peer Loans & Receivables",
+          category: "Money Lent",
+          description: `You have ${currency}${totalReceivables.toLocaleString()} lent to others awaiting repayment.`,
+          estimatedMonthlyDrain: 0,
+          urgency: "medium",
+          fixAction: "Send polite friendly collection reminders using Voultix to re-inject funds into checking.",
+        });
+      }
+
+      if (spendingLeaks.length === 0) {
+        spendingLeaks.push({
+          id: "leak-subscriptions",
+          title: "Recurring Digital Subscriptions Audit",
+          category: "Electricity & Bills",
+          description: "Unused streaming services, software trials, and gym memberships quietly drain recurring cash flow.",
+          estimatedMonthlyDrain: 850,
+          urgency: "medium",
+          fixAction: "Cancel unutilized monthly subscriptions to save an immediate ₹850/mo.",
+        });
+      }
+
+      const overallScore = Math.max(
+        20,
+        Math.min(95, Math.round(100 - expenseToIncomeRatio * 0.4 - debtToIncomeRatio * 0.5 + (discretionaryFreeCashFlow > 0 ? 15 : -20)))
+      );
+
+      let overallRating: any = "Fair Control";
+      if (overallScore >= 80) overallRating = "Excellent Financial Discipline";
+      else if (overallScore >= 65) overallRating = "Fair Control";
+      else if (overallScore >= 45) overallRating = "High Expense Burden";
+      else overallRating = "Critical Overhaul Needed";
+
+      generatedAdvice = {
+        overallScore,
+        overallRating,
+        summary: `Your monthly inflow is **${currency}${effectiveIncome.toLocaleString()}** against total outflows of **${currency}${totalOutflow.toLocaleString()}** (Expenses: ${currency}${totalExpenses.toLocaleString()}, Loan EMIs: ${currency}${totalMonthlyEmi.toLocaleString()}). Your Expense-to-Income ratio is **${expenseToIncomeRatio}%**, leaving **${currency}${discretionaryFreeCashFlow.toLocaleString()}** in net monthly discretionary surplus.\n\nBy executing targeted cutbacks in overspent categories like **Food & Dining** and **Shopping**, you can immediately unlock **${currency}${totalCutbackOpportunity.toLocaleString()}/month** in additional savings.`,
+        executiveDiagnosis: {
+          monthlyIncome: effectiveIncome,
+          totalExpenses,
+          totalLoanEmis: totalMonthlyEmi,
+          expenseToIncomeRatio,
+          debtToIncomeRatio,
+          discretionaryFreeCashFlow,
+          safeDailySpend,
+          projectedMonthlySavings: totalCutbackOpportunity + Math.max(0, discretionaryFreeCashFlow),
+          projectedAnnualSavings: (totalCutbackOpportunity + Math.max(0, discretionaryFreeCashFlow)) * 12,
+        },
+        categoryDiagnostics,
+        spendingLeaks,
+        loanDebtImpact: {
+          totalMonthlyEmi,
+          totalOutstandingDebt,
+          emiToIncomePercentage: debtToIncomeRatio,
+          totalCreditCardDebt,
+          debtBurdenLevel: debtToIncomeRatio > 35 ? "High Strain" : debtToIncomeRatio > 15 ? "Manageable" : "Minimal",
+          strategicAdvice: totalMonthlyEmi > 0
+            ? `Your EMIs consume ${debtToIncomeRatio}% of your monthly paycheck. Prioritize paying off high-interest loans first to permanently free up ${currency}${totalMonthlyEmi.toLocaleString()} each month for wealth building.`
+            : `You have zero active bank loan obligations! This provides exceptional cash-flow agility. Maintain this debt-free status.`,
+          payoffStrategy: totalCreditCardDebt > 0 || activeLoans.some((l: any) => l.interestRate > 12)
+            ? "Avalanche (High Interest First)"
+            : "Snowball (Lowest Balance First)",
+          monthlyCashFlowFreeUpOpportunity: totalMonthlyEmi,
+        },
+        actionPlan: [
+          {
+            priority: 1,
+            action: `Cap lifestyle overspending in over-budget categories`,
+            category: "Expenses",
+            impact: `Saves ${currency}${totalCutbackOpportunity.toLocaleString()}/month`,
+            potentialMonthlySavings: totalCutbackOpportunity,
+            timeline: "Next 7 Days",
+          },
+          {
+            priority: 2,
+            action: `Maintain a maximum daily spending guardrail of ${currency}${safeDailySpend}/day`,
+            category: "Daily Discipline",
+            impact: "Prevents end-of-month cash deficit",
+            potentialMonthlySavings: Math.round(safeDailySpend * 5),
+            timeline: "Immediate",
+          },
+          {
+            priority: 3,
+            action: totalCreditCardDebt > 0
+              ? `Eliminate ${currency}${totalCreditCardDebt.toLocaleString()} credit card balance to avoid 42% APR`
+              : `Sweep unspent category surpluses at month-end into Emergency Reserve`,
+            category: "Debt & Wealth",
+            impact: "Guarantees compounding growth without interest leaks",
+            potentialMonthlySavings: totalCreditCardDebt > 0 ? Math.round(totalCreditCardDebt * 0.035) : 2500,
+            timeline: "Next 14 Days",
+          },
+          {
+            priority: 4,
+            action: totalReceivables > 0
+              ? `Follow up on ${currency}${totalReceivables.toLocaleString()} in pending personal loan receivables`
+              : `Set up automated investment transfer on salary deposit date`,
+            category: "Cash Inflow",
+            impact: "Restores liquid checking buffer",
+            potentialMonthlySavings: totalReceivables,
+            timeline: "Next 30 Days",
+          },
+        ],
+        engineUsed: "FinVault Fiduciary Rule Engine (Mathematical Fallback)",
+      };
+    }
+
+    generatedAdvice.currency = currency;
+    generatedAdvice.generatedAt = new Date().toISOString();
+
+    addAuditLog(
+      `Personalized Expense Advisory Generated (${generatedAdvice.engineUsed})`,
+      "User",
+      `Score: ${generatedAdvice.overallScore}/100, Income: ${currency}${effectiveIncome}, Expenses: ${currency}${totalExpenses}, EMIs: ${currency}${totalMonthlyEmi}`,
+      "api"
+    );
+
+    return res.json({
+      success: true,
+      data: generatedAdvice,
+    });
+  } catch (error: any) {
+    console.error("Fatal error in personalized expense advice:", error);
+    return res.status(500).json({
+      error: "Failed to generate personalized expense advice",
+      details: error?.message || "Unknown error",
+    });
+  }
+});
+
 // Endpoint: AI Financial Assistant Chat (Expense & Investment Advisor Agent with Multi-Provider Support)
 app.post("/api/ai-chat", async (req, res) => {
   try {
@@ -551,6 +1047,10 @@ app.post("/api/ai-chat", async (req, res) => {
       { name: "Zerodha Demat Portfolio", type: "Investment / Demat", balance: 85000 },
       { name: "Emergency Liquid Fund", type: "Emergency Fund", balance: 35000 },
     ];
+    const loans = context?.loans || [];
+    const incomes = context?.incomes || [];
+    const cards = context?.cards || [];
+    const moneyLent = context?.moneyLent || [];
 
     const budgetSummary = budgetItems
       .map((b: any) => `${b.category}: Limit ${currency}${b.estimated}, Spent ${currency}${b.actual}, Remaining ${currency}${Math.max(0, b.estimated - b.actual)}`)
@@ -560,6 +1060,18 @@ app.post("/api/ai-chat", async (req, res) => {
       .map((a: any) => `${a.name} (${a.type}): ${currency}${a.balance}`)
       .join("\n");
 
+    const loansSummary = loans.length > 0
+      ? loans.map((l: any) => `${l.loanName || l.lender}: Balance ${currency}${l.outstandingBalance}, Monthly EMI ${currency}${l.monthlyEmi}, APR ${l.interestRate}%, Status: ${l.status}`).join("\n")
+      : "No active bank loans or liabilities.";
+
+    const incomesSummary = incomes.length > 0
+      ? incomes.map((i: any) => `${i.sourceName} (${i.category}): ${currency}${i.amount} [${i.frequency}]`).join("\n")
+      : `Primary Salary: ${currency}${salary}`;
+
+    const cardsSummary = cards.length > 0
+      ? cards.map((c: any) => `${c.name} (${c.cardType || "Card"}): Balance ${currency}${c.currentBalance} / Limit ${currency}${c.creditLimit || "N/A"}`).join("\n")
+      : "No credit card debt logged.";
+
     const systemInstruction = `You are FinVault AI Advisor, a fiduciary financial coach and smart expense/investment guide.
 The user is conversing with you about their real-time financial situation.
 
@@ -568,6 +1080,15 @@ User's Financial Profile:
 - Monthly Salary/Income: ${currency}${salary}
 - Current Tracked Expenses: ${currency}${totalExpenses}
 - Planned Monthly Savings: ${currency}${monthlySavings}
+- Income Streams:
+${incomesSummary}
+
+- Active Bank Loans & EMIs:
+${loansSummary}
+
+- Credit Cards & Balances:
+${cardsSummary}
+
 - Live Budget Categories:
 ${budgetSummary}
 

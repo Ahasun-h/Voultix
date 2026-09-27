@@ -99,6 +99,33 @@
         "contextTags": { "type": "string" }
       },
       "required": ["id", "role", "text", "timestamp"]
+    },
+    "RecurringTransactionRule": {
+      "title": "RecurringTransactionRule",
+      "description": "Automated recurring income or expense schedule rule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "amount": { "type": "number" },
+        "category": { "type": "string" },
+        "frequency": { "type": "string" },
+        "dayOfMonth": { "type": "number" },
+        "dayOfWeek": { "type": "number" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "accountId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "autoLog": { "type": "boolean" },
+        "lastLoggedDate": { "type": "string" },
+        "nextDueDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "totalLoggedCount": { "type": "number" }
+      },
+      "required": ["id", "name", "type", "amount", "category", "frequency", "startDate", "isActive", "autoLog", "nextDueDate"]
     }
   },
   "firestore": {
@@ -121,6 +148,10 @@
     "/users/{userId}/accounts/{accountId}": {
       "schema": "BankAccount",
       "description": "User bank and investment accounts."
+    },
+    "/users/{userId}/recurringTransactions/{recurringId}": {
+      "schema": "RecurringTransactionRule",
+      "description": "Automated recurring income and expense rules."
     },
     "/users/{userId}/chatHistory/{chatId}": {
       "schema": "ChatMessage",

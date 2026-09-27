@@ -505,46 +505,46 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
             {/* View Mode Toggle: Chart, Cards, Compact */}
-            <div className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs">
+            <div className="grid grid-cols-3 sm:flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/70 text-xs w-full sm:w-auto">
               <button
                 type="button"
                 id="view-mode-chart-btn"
                 onClick={() => setViewMode("chart")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                   viewMode === "chart"
                     ? "bg-white text-indigo-700 shadow-xs border border-slate-200/50"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
+                <BarChart3 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span>Chart</span>
               </button>
               <button
                 type="button"
                 id="view-mode-cards-btn"
                 onClick={() => setViewMode("cards")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                   viewMode === "cards"
                     ? "bg-white text-slate-900 shadow-xs border border-slate-200/50"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                 <span>Cards</span>
               </button>
               <button
                 type="button"
                 id="view-mode-compact-btn"
                 onClick={() => setViewMode("compact")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                   viewMode === "compact"
                     ? "bg-white text-slate-900 shadow-xs border border-slate-200/50"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <ListFilter className="w-3.5 h-3.5" />
+                <ListFilter className="w-3.5 h-3.5 shrink-0" />
                 <span>Compact</span>
               </button>
             </div>
@@ -557,10 +557,10 @@ export const VisualAnalytics: React.FC<VisualAnalyticsProps> = ({
                 setRebalanceCategory(undefined);
                 setIsRebalanceModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shadow-sm shadow-indigo-600/20 cursor-pointer"
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shadow-sm shadow-indigo-600/20 cursor-pointer min-h-[36px]"
               title="Launch autonomous 50/30/20 rebalancing engine"
             >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-300 animate-pulse" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300 animate-pulse shrink-0" />
               <span>AI Auto-Balancer</span>
             </button>
           </div>

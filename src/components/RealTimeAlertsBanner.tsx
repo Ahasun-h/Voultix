@@ -36,14 +36,14 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
     <>
       {/* Modern Floating Glassmorphic Critical Warning Card */}
       {criticalAlerts.length > 0 && !isOpen && (
-        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-3">
+        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-3">
           <div
             id="real-time-critical-alert-banner"
-            className="bg-white/95 backdrop-blur-xl border border-rose-300/80 shadow-md shadow-rose-950/5 rounded-2xl p-3 sm:px-4 sm:py-2.5 flex items-center justify-between gap-3 text-xs transition-all animate-fadeIn"
+            className="bg-white/95 backdrop-blur-xl border border-rose-300/80 shadow-md shadow-rose-950/5 rounded-2xl p-3 sm:px-4 sm:py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 text-xs transition-all animate-fadeIn"
           >
             {/* Left: Icon & Alert Summary */}
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-300/60 flex items-center justify-center shrink-0 text-rose-600 shadow-2xs">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1 w-full">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-300/60 flex items-center justify-center shrink-0 text-rose-600 shadow-2xs mt-0.5 sm:mt-0">
                 <AlertOctagon className="w-4 h-4 animate-pulse" />
               </div>
               <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2">
@@ -60,7 +60,7 @@ export const RealTimeAlertsBanner: React.FC<RealTimeAlertsBannerProps> = ({
             </div>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center justify-end w-full sm:w-auto gap-2 shrink-0 pt-1 sm:pt-0 border-t border-rose-100 sm:border-t-0">
               <button
                 type="button"
                 id="banner-review-budget-btn"

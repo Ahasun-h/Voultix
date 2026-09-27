@@ -18,7 +18,7 @@ import {
   Zap,
   Award,
 } from "lucide-react";
-import { BudgetItem, BankAccount, UserProfile } from "../types";
+import { BudgetItem, BankAccount, UserProfile, BankLoan, IncomeRecord, PaymentCard, MoneyLentRecord, ExpenseRecord } from "../types";
 import { StoredChatMessage, saveChatMessageToFirestore, subscribeChatHistory } from "../services/firebase";
 import { AdMobBanner } from "./AdMobBanner";
 import { triggerRewardedAd } from "../services/admob";
@@ -33,6 +33,11 @@ interface AiExpenseAdvisorDrawerProps {
   budgetItems: BudgetItem[];
   accounts: BankAccount[];
   userId: string;
+  loans?: BankLoan[];
+  incomes?: IncomeRecord[];
+  cards?: PaymentCard[];
+  moneyLent?: MoneyLentRecord[];
+  expenses?: ExpenseRecord[];
   userTier?: "free" | "pro";
   onUpgradeClick?: () => void;
   initialPrompt?: string;
@@ -48,6 +53,11 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
   budgetItems,
   accounts,
   userId,
+  loans = [],
+  incomes = [],
+  cards = [],
+  moneyLent = [],
+  expenses = [],
   userTier = "free",
   onUpgradeClick,
   initialPrompt,
@@ -153,6 +163,31 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
               name: a.name,
               type: a.type,
               balance: a.balance,
+            })),
+            loans: loans.map((l) => ({
+              loanName: l.loanName,
+              lender: l.lender,
+              outstandingBalance: l.outstandingBalance,
+              monthlyEmi: l.monthlyEmi,
+              interestRate: l.interestRate,
+              status: l.status,
+            })),
+            incomes: incomes.map((i) => ({
+              sourceName: i.sourceName,
+              category: i.category,
+              amount: i.amount,
+              frequency: i.frequency,
+            })),
+            cards: cards.map((c) => ({
+              name: c.name,
+              cardType: c.cardType,
+              currentBalance: c.currentBalance,
+              creditLimit: c.creditLimit,
+            })),
+            moneyLent: moneyLent.map((m) => ({
+              borrowerName: m.borrowerName,
+              remainingBalance: m.remainingBalance,
+              status: m.status,
             })),
           },
           history: messages.slice(-6).map((m) => ({

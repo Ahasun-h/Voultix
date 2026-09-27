@@ -38,7 +38,13 @@ import {
   IncomeRecord,
   BankLoan,
   MoneyLentRecord,
+  RecurringTransactionRule,
 } from "../types";
+import {
+  saveToIndexedDB,
+  STORAGE_KEYS,
+  clearOfflineCache,
+} from "./offlineStorage";
 
 // Initialize Firebase App instance
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -271,7 +277,9 @@ export function subscribeUserProfile(
     userRef,
     (snapshot) => {
       if (snapshot.exists()) {
-        onUpdate(snapshot.data() as Partial<UserProfile>);
+        const data = snapshot.data() as Partial<UserProfile>;
+        saveToIndexedDB(STORAGE_KEYS.USER_PROFILE, data);
+        onUpdate(data);
       } else {
         onUpdate(null);
       }
@@ -287,6 +295,7 @@ export async function saveUserProfileToFirestore(
   userId: string,
   profile: Partial<UserProfile> & { currency?: string; currencyConfigured?: boolean }
 ) {
+  saveToIndexedDB(STORAGE_KEYS.USER_PROFILE, profile);
   const userRef = doc(db, "users", userId);
   await setDoc(
     userRef,
@@ -300,6 +309,7 @@ export async function saveUserProfileToFirestore(
 
 // Save User Currency Preference
 export async function saveUserCurrencyPreference(userId: string, currency: string) {
+  saveToIndexedDB(STORAGE_KEYS.CURRENCY, currency);
   const userRef = doc(db, "users", userId);
   await setDoc(
     userRef,
@@ -325,6 +335,7 @@ export function subscribeBudgets(
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as BudgetItem);
       });
+      saveToIndexedDB(STORAGE_KEYS.BUDGET_ITEMS, list);
       onUpdate(list);
     },
     (err) => {
@@ -358,6 +369,7 @@ export function subscribeExpenses(
       });
       // Sort by date descending
       list.sort((a, b) => b.date.localeCompare(a.date));
+      saveToIndexedDB(STORAGE_KEYS.EXPENSES, list);
       onUpdate(list);
     },
     (err) => {
@@ -389,6 +401,7 @@ export function subscribeCards(
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as PaymentCard);
       });
+      saveToIndexedDB(STORAGE_KEYS.CARDS, list);
       onUpdate(list);
     },
     (err) => {
@@ -420,6 +433,7 @@ export function subscribeAccounts(
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as BankAccount);
       });
+      saveToIndexedDB(STORAGE_KEYS.ACCOUNTS, list);
       onUpdate(list);
     },
     (err) => {
@@ -478,6 +492,7 @@ export function subscribeChatHistory(
       // Sort chronologically
       list.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
       if (list.length > 0) {
+        saveToIndexedDB(STORAGE_KEYS.CHAT_HISTORY, list);
         try {
           localStorage.setItem(`voultix_chat_${userId}`, JSON.stringify(list));
         } catch (e) {}
@@ -507,6 +522,7 @@ export async function saveChatMessageToFirestore(
     const existing: StoredChatMessage[] = raw ? JSON.parse(raw) : [];
     const updated = [...existing.filter((m) => m.id !== message.id), message];
     localStorage.setItem(key, JSON.stringify(updated));
+    saveToIndexedDB(STORAGE_KEYS.CHAT_HISTORY, updated);
   } catch (e) {}
 
   try {
@@ -531,6 +547,7 @@ export function subscribeIncomes(
         list.push({ id: d.id, ...d.data() } as IncomeRecord);
       });
       list.sort((a, b) => b.date.localeCompare(a.date));
+      saveToIndexedDB(STORAGE_KEYS.INCOMES, list);
       onUpdate(list);
     },
     (err) => {
@@ -562,6 +579,7 @@ export function subscribeLoans(
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as BankLoan);
       });
+      saveToIndexedDB(STORAGE_KEYS.BANK_LOANS, list);
       onUpdate(list);
     },
     (err) => {
@@ -594,6 +612,7 @@ export function subscribeMoneyLent(
         list.push({ id: d.id, ...d.data() } as MoneyLentRecord);
       });
       list.sort((a, b) => b.dateLent.localeCompare(a.dateLent));
+      saveToIndexedDB(STORAGE_KEYS.MONEY_LENT, list);
       onUpdate(list);
     },
     (err) => {
@@ -612,10 +631,50 @@ export async function deleteMoneyLentFromFirestore(userId: string, recordId: str
   await deleteDoc(docRef);
 }
 
+// Subscribe to Recurring Transactions & Rules
+export function subscribeRecurringRules(
+  userId: string,
+  onUpdate: (rules: RecurringTransactionRule[]) => void
+) {
+  const colRef = collection(db, "users", userId, "recurringTransactions");
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const list: RecurringTransactionRule[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as RecurringTransactionRule);
+      });
+      list.sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
+      saveToIndexedDB(STORAGE_KEYS.RECURRING_RULES, list);
+      onUpdate(list);
+    },
+    (err) => {
+      handleFirestoreSubscriptionNotice("recurringTransactions", err);
+    }
+  );
+}
+
+export async function saveRecurringRuleToFirestore(
+  userId: string,
+  rule: RecurringTransactionRule
+) {
+  const docRef = doc(db, "users", userId, "recurringTransactions", rule.id);
+  await setDoc(docRef, rule, { merge: true });
+}
+
+export async function deleteRecurringRuleFromFirestore(
+  userId: string,
+  ruleId: string
+) {
+  const docRef = doc(db, "users", userId, "recurringTransactions", ruleId);
+  await deleteDoc(docRef);
+}
+
 /**
- * Clears all user financial records from Firestore for a fresh start
+ * Clears all user financial records from Firestore and IndexedDB for a fresh start
  */
 export async function clearAllUserFirestoreData(userId: string) {
+  clearOfflineCache().catch(console.warn);
   const subcollections = [
     "budgets",
     "budget",
@@ -626,6 +685,7 @@ export async function clearAllUserFirestoreData(userId: string) {
     "bankLoans",
     "loans",
     "moneyLent",
+    "recurringTransactions",
     "chatHistory",
   ];
   for (const sub of subcollections) {

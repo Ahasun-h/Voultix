@@ -299,8 +299,8 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 </div>
 
                 {/* Card Number Mask */}
-                <div className="relative z-10 my-3">
-                  <span className="font-mono text-base sm:text-lg tracking-[0.2em] text-white/95 font-semibold block drop-shadow-sm">
+                <div className="relative z-10 my-2 sm:my-3">
+                  <span className="font-mono text-sm sm:text-base lg:text-lg tracking-[0.12em] sm:tracking-[0.2em] text-white/95 font-semibold block drop-shadow-sm truncate">
                     {card.cardMask}
                   </span>
                   <span className="text-xs font-semibold uppercase tracking-wider text-white/80 truncate block mt-1">
@@ -309,12 +309,12 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 </div>
 
                 {/* Balance & Due Date */}
-                <div className="relative z-10 flex items-end justify-between border-t border-white/15 pt-2.5 text-xs">
+                <div className="relative z-10 flex items-end justify-between border-t border-white/15 pt-2 sm:pt-2.5 text-xs">
                   <div>
                     <span className="text-[9px] uppercase tracking-wider text-slate-300/90 block font-medium">
                       {isCredit ? "Current Balance Due" : "Linked Debit Account"}
                     </span>
-                    <span className="font-bold font-display text-white text-base">
+                    <span className="font-bold font-display text-white text-sm sm:text-base">
                       {isVaultUnlocked ? formatCurrency(card.currentBalance, currency) : "••••"}
                     </span>
                   </div>
@@ -322,14 +322,14 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                   {isCredit && card.dueDate && (
                     <div className="text-right">
                       <span className="text-[9px] uppercase tracking-wider text-slate-300/90 block font-medium">Due Date</span>
-                      <span className="text-amber-300 font-semibold text-[11px]">{card.dueDate}</span>
+                      <span className="text-amber-300 font-semibold text-[10px] sm:text-[11px]">{card.dueDate}</span>
                     </div>
                   )}
 
                   <button
                     type="button"
                     onClick={() => onDeleteCard(card.id)}
-                    className="p-1 hover:text-rose-300 text-white/40 hover:bg-white/10 rounded-lg transition-colors ml-1 cursor-pointer"
+                    className="p-1.5 hover:text-rose-300 text-white/60 hover:bg-white/10 rounded-lg transition-colors ml-1 cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center shrink-0"
                     title="Remove card"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

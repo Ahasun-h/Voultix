@@ -27,6 +27,8 @@ import {
   MoneyLentRecord,
   PaymentCard,
   UserProfile,
+  IncomeRecord,
+  BankAccount,
 } from "../types";
 import {
   formatCurrency,
@@ -34,6 +36,7 @@ import {
   generateIncomeAllocationBlueprint,
   SafeSpendResult,
 } from "../utils/finance";
+import { PersonalizedExpenseAdvisor } from "./PersonalizedExpenseAdvisor";
 
 interface AiIncomeExpenseGuideProps {
   userProfile: UserProfile;
@@ -43,6 +46,8 @@ interface AiIncomeExpenseGuideProps {
   loans: BankLoan[];
   moneyLent: MoneyLentRecord[];
   cards: PaymentCard[];
+  incomes?: IncomeRecord[];
+  accounts?: BankAccount[];
   currency: string;
   isVaultUnlocked: boolean;
   onOpenAdvisorDrawer?: (initialPrompt?: string) => void;
@@ -57,11 +62,14 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
   loans,
   moneyLent,
   cards,
+  incomes = [],
+  accounts = [],
   currency,
   isVaultUnlocked,
   onOpenAdvisorDrawer,
   onApplyBlueprintToBudget,
 }) => {
+  const [guideMode, setGuideMode] = useState<"personalized" | "blueprint">("personalized");
   const [selectedRule, setSelectedRule] = useState<"50_30_20" | "70_20_10" | "zero_based">("50_30_20");
   const [applyConfirmTap, setApplyConfirmTap] = useState(false);
 
@@ -150,42 +158,110 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-indigo-900/60 relative overflow-hidden">
-        <div className="absolute -right-14 -bottom-14 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Top Guide Mode Navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <button
+            type="button"
+            id="guide-tab-personalized-advice"
+            onClick={() => setGuideMode("personalized")}
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+              guideMode === "personalized"
+                ? "bg-gradient-to-r from-indigo-900 to-slate-900 text-white shadow-md shadow-indigo-950/20"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-emerald-400" />
+            <span>Personalized Expense Advice</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-500/20 text-emerald-300 font-extrabold uppercase ml-1">
+              AI Live
+            </span>
+          </button>
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Smart Money Guide
-              </span>
-              <span className="text-xs text-slate-300 font-medium hidden sm:inline">
-                Daily Expense Navigator
-              </span>
+          <button
+            type="button"
+            id="guide-tab-blueprint-rules"
+            onClick={() => setGuideMode("blueprint")}
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+              guideMode === "blueprint"
+                ? "bg-gradient-to-r from-indigo-900 to-slate-900 text-white shadow-md shadow-indigo-950/20"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            }`}
+          >
+            <Gauge className="w-4 h-4 text-teal-400" />
+            <span>Daily Speedometer & 50/30/20</span>
+          </button>
+        </div>
+
+        {onOpenAdvisorDrawer && (
+          <button
+            type="button"
+            onClick={() => onOpenAdvisorDrawer("Evaluate my full income, loan payments, and category-wise spending. What are my top 3 expense leaks?")}
+            className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 font-bold text-xs border border-emerald-500/30 transition-all cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Ask AI Coach</span>
+          </button>
+        )}
+      </div>
+
+      {/* VIEW 1: PERSONALIZED EXPENSE ADVISOR */}
+      {guideMode === "personalized" && (
+        <PersonalizedExpenseAdvisor
+          expenses={expenses}
+          incomes={incomes}
+          loans={loans}
+          moneyLent={moneyLent}
+          budgetItems={budgetItems}
+          cards={cards}
+          accounts={accounts}
+          userProfile={userProfile}
+          currency={currency}
+          isVaultUnlocked={isVaultUnlocked}
+          onOpenAiAdvisorDrawer={onOpenAdvisorDrawer}
+        />
+      )}
+
+      {/* VIEW 2: 50/30/20 BLUEPRINT & SAFE DAILY SPEEDOMETER */}
+      {guideMode === "blueprint" && (
+        <>
+          {/* Top Banner */}
+          <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-indigo-900/60 relative overflow-hidden">
+            <div className="absolute -right-14 -bottom-14 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Smart Money Guide
+                  </span>
+                  <span className="text-xs text-slate-300 font-medium hidden sm:inline">
+                    Daily Expense Navigator
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
+                  Safe Daily Spend & Allocation Blueprint
+                </h1>
+                <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
+                  Know your safe daily spending limit and balance your monthly cash flow with proven budgeting rules.
+                </p>
+              </div>
+
+              {onOpenAdvisorDrawer && (
+                <button
+                  type="button"
+                  id="open-ai-chat-guide-btn"
+                  onClick={() => onOpenAdvisorDrawer("Analyze my monthly income and recommend how to optimize my expenses")}
+                  className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                >
+                  <Sparkles className="w-4 h-4 stroke-[2.5]" />
+                  <span>Ask AI Advisor</span>
+                </button>
+              )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white">
-              AI Spending Guide
-            </h1>
-            <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
-              Know your safe daily spending limit and balance your monthly cash flow with proven budgeting rules.
-            </p>
           </div>
 
-          {onOpenAdvisorDrawer && (
-            <button
-              type="button"
-              id="open-ai-chat-guide-btn"
-              onClick={() => onOpenAdvisorDrawer("Analyze my monthly income and recommend how to optimize my expenses")}
-              className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-            >
-              <Sparkles className="w-4 h-4 stroke-[2.5]" />
-              <span>Ask AI Advisor</span>
-            </button>
-          )}
-        </div>
-      </div>
 
       {/* ========================================================= */}
       {/* SECTION 1: DYNAMIC SAFE-TO-SPEND DAILY SPEEDOMETER */}
@@ -265,33 +341,33 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
               </div>
 
               {/* Blueprint Rule Pills */}
-              <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
+              <div className="grid grid-cols-3 sm:flex sm:items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 w-full sm:w-auto shrink-0 text-center gap-1 sm:gap-0">
                 <button
                   type="button"
                   onClick={() => setSelectedRule("50_30_20")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     selectedRule === "50_30_20"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  50 / 30 / 20
+                  50/30/20
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedRule("70_20_10")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     selectedRule === "70_20_10"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  70 / 20 / 10
+                  70/20/10
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedRule("zero_based")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     selectedRule === "zero_based"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
@@ -490,6 +566,8 @@ export const AiIncomeExpenseGuide: React.FC<AiIncomeExpenseGuideProps> = ({
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

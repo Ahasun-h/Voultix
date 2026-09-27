@@ -250,32 +250,34 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
           </div>
 
           {/* Tab Selector Buttons */}
-          <div className="flex items-center bg-slate-800/90 p-1 rounded-2xl border border-slate-700/80 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:items-center bg-slate-800/90 p-1 rounded-2xl border border-slate-700/80 w-full sm:w-auto shrink-0 gap-1 sm:gap-0">
             <button
               type="button"
               id="loans-tab-liabilities"
               onClick={() => setActiveTab("liabilities")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "liabilities"
                   ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Landmark className="w-4 h-4" />
-              <span>Liabilities You Owe ({loans.length})</span>
+              <Landmark className="w-4 h-4 shrink-0" />
+              <span className="sm:hidden">Liabilities ({loans.length})</span>
+              <span className="hidden sm:inline">Liabilities You Owe ({loans.length})</span>
             </button>
             <button
               type="button"
               id="loans-tab-receivables"
               onClick={() => setActiveTab("receivables")}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "receivables"
                   ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <HandCoins className="w-4 h-4" />
-              <span>Loans You Gave Others ({moneyLent.length})</span>
+              <HandCoins className="w-4 h-4 shrink-0" />
+              <span className="sm:hidden">Money Lent ({moneyLent.length})</span>
+              <span className="hidden sm:inline">Loans You Gave Others ({moneyLent.length})</span>
             </button>
           </div>
         </div>
@@ -805,11 +807,11 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {showAddLoanModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
           onClick={() => setShowAddLoanModal(false)}
         >
           <div
-            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[90dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -1208,11 +1210,11 @@ export const LoansAndDebtHub: React.FC<LoansAndDebtHubProps> = ({
       {/* ========================================================= */}
       {showAddLentModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
           onClick={() => setShowAddLentModal(false)}
         >
           <div
-            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 max-h-[90dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">

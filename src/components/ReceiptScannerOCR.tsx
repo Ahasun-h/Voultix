@@ -700,30 +700,30 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
         </div>
 
         {/* View Switcher Tabs: Scanner vs Saved Drafts */}
-        <div className="flex items-center gap-2 self-start md:self-auto bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 sm:gap-2 w-full sm:w-auto bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80 shrink-0">
           <button
             id="tab-ocr-scanner-active"
             onClick={() => setActiveTab("scan")}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === "scan"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <Camera className="w-3.5 h-3.5 text-emerald-600" />
+            <Camera className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>Document Scanner</span>
           </button>
 
           <button
             id="tab-ocr-drafts-shelf"
             onClick={() => setActiveTab("drafts")}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === "drafts"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <FolderOpen className="w-3.5 h-3.5 text-amber-600" />
+            <FolderOpen className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span>OCR Drafts</span>
             {drafts.length > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white animate-pulse">
@@ -1201,11 +1201,11 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="py-4 flex items-center justify-center max-h-[75vh] overflow-auto">
+            <div className="py-4 flex items-center justify-center max-h-[75dvh] overflow-auto">
               <img
                 src={lightboxImage}
                 alt="Document preview"
-                className="max-h-[70vh] object-contain rounded-xl"
+                className="max-h-[70dvh] object-contain rounded-xl"
               />
             </div>
             <div className="pt-2 text-center text-xs text-slate-400 border-t border-slate-800">
