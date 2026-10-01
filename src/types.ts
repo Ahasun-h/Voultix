@@ -471,7 +471,7 @@ export interface LoanExpenseImpact {
   totalCreditCardDebt: number;
   debtBurdenLevel: "Minimal" | "Manageable" | "High Strain" | "Critical Alert";
   strategicAdvice: string;
-  payoffStrategy: "Avalanche (High Interest First)" | "Snowball (Lowest Balance First)" | "Balanced Amortization";
+  payoffStrategy: "Avalanche (High Interest First)" | "Snowball (Lowest Balance First)" | "Balanced Amortization" | "Debt-Free / N/A";
   monthlyCashFlowFreeUpOpportunity: number;
 }
 
@@ -486,7 +486,7 @@ export interface ActionPlanStep {
 
 export interface PersonalizedExpenseAdvice {
   overallScore: number; // 0 - 100
-  overallRating: "Critical Overhaul Needed" | "High Expense Burden" | "Fair Control" | "Excellent Financial Discipline";
+  overallRating: "Critical Overhaul Needed" | "High Expense Burden" | "Fair Control" | "Excellent Financial Discipline" | "Fresh Start";
   generatedAt: string;
   engineUsed: string;
   currency: string;

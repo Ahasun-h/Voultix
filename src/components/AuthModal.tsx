@@ -96,14 +96,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       if (mode === "login") {
         const user = await loginWithEmail(email.trim(), password);
-        setSuccessMessage("Welcome back! Signing you in...");
+        const isLocal = Boolean(user?.isLocalVault);
+        setSuccessMessage(isLocal ? "Signed in to Local Secure Vault!" : "Welcome back! Signing you in...");
         setTimeout(() => {
           onAuthSuccess(user, {
-            email: user.email || email,
-            authProvider: "email",
+            email: user.email || email.trim(),
+            authProvider: isLocal ? "local" : "email",
           });
           onClose();
-        }, 600);
+        }, 500);
       } else {
         const user = await registerWithEmail(
           email.trim(),
@@ -111,17 +112,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           name.trim(),
           currency
         );
-        setSuccessMessage("Account created successfully! Welcome to Voultix.");
+        const isLocal = Boolean(user?.isLocalVault);
+        setSuccessMessage(
+          isLocal
+            ? "Account created in Local Secure Vault! Welcome to Voultix."
+            : "Account created successfully! Welcome to Voultix."
+        );
         setTimeout(() => {
           onAuthSuccess(user, {
             id: user.uid,
-            name: name.trim(),
-            email: user.email || email,
+            name: name.trim() || email.split("@")[0],
+            email: user.email || email.trim(),
             currency,
-            authProvider: "email",
+            authProvider: isLocal ? "local" : "email",
           });
           onClose();
-        }, 600);
+        }, 500);
       }
     } catch (err: any) {
       setErrorMessage(err.message || "Authentication error. Please try again.");
@@ -267,9 +273,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="p-5 sm:p-6 space-y-4 text-slate-700 overflow-y-auto flex-1">
           {/* Status / Error feedback */}
           {errorMessage && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="flex-1">{errorMessage}</div>
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1 leading-relaxed">{errorMessage}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleQuickDemoSignIn(email.trim() || "user@voultix.local", name.trim() || "Vault User")}
+                className="w-full py-1.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Continue with Secure Local Vault Mode</span>
+              </button>
             </div>
           )}
 

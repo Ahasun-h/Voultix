@@ -49,7 +49,7 @@ import { IncomeTracker } from "./components/IncomeTracker";
 import { LoansAndDebtHub } from "./components/LoansAndDebtHub";
 import { AiIncomeExpenseGuide } from "./components/AiIncomeExpenseGuide";
 import { RecurringTransactions } from "./components/RecurringTransactions";
-import { CurrencySetupModal } from "./components/CurrencySetupModal";
+import { CurrencySetupModal, BasicSetupData } from "./components/CurrencySetupModal";
 import { AiExpenseAdvisorDrawer } from "./components/AiExpenseAdvisorDrawer";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { AdMobInterstitialModal } from "./components/AdMobInterstitialModal";
@@ -66,7 +66,9 @@ import {
   cacheAllFinancialData,
   loadAllCachedFinancialData,
   getOfflineCacheStats,
+  clearOfflineCache,
 } from "./services/offlineStorage";
+import { clearOfflineMutationQueue } from "./services/syncEngine";
 import {
   registerPushServiceWorker,
   triggerPushNotification,
@@ -135,6 +137,8 @@ import {
   WifiOff,
   Database,
   Repeat,
+  Home,
+  ArrowUp,
 } from "lucide-react";
 
 const TAB_IDS = [
@@ -152,6 +156,24 @@ const TAB_IDS = [
 ] as const;
 type TabId = (typeof TAB_IDS)[number];
 
+const extractTabFromHash = (hashString: string): TabId | null => {
+  try {
+    if (!hashString) return null;
+    const cleanHash = hashString.startsWith("#") ? hashString.slice(1) : hashString;
+    const params = new URLSearchParams(cleanHash.includes("?") ? cleanHash.split("?")[1] : cleanHash);
+    const tabParam = params.get("tab");
+    if (tabParam && (TAB_IDS as readonly string[]).includes(tabParam)) {
+      return tabParam as TabId;
+    }
+    if ((TAB_IDS as readonly string[]).includes(cleanHash)) {
+      return cleanHash as TabId;
+    }
+  } catch {
+    /* noop */
+  }
+  return null;
+};
+
 export default function App() {
   // Routing State: "landing" (Root /), "app" (/app, /dashboard or #app), "admin" (/admin or #admin)
   const [currentRoute, setCurrentRoute] = useState<"landing" | "app" | "admin">(() => {
@@ -165,7 +187,8 @@ export default function App() {
         path.startsWith("/app") ||
         path.startsWith("/dashboard") ||
         hash.includes("app") ||
-        hash.includes("dashboard")
+        hash.includes("dashboard") ||
+        hash.includes("tab=")
       ) {
         return "app";
       }
@@ -174,23 +197,55 @@ export default function App() {
     return "landing";
   });
 
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const parsed = extractTabFromHash(window.location.hash);
+      if (parsed) return parsed;
+    }
+    return "overview";
+  });
+
+  // App Core State
+  const [currentUser, setCurrentUser] = useState<any>(null); // Firebase auth user
+  const [showLoginRegisterModal, setShowLoginRegisterModal] = useState<boolean>(false); // User Auth Modal (Email/Google/Apple)
+
+  const isUserAuthenticated = Boolean(currentUser && !currentUser.isAnonymous);
+
   useEffect(() => {
     const handleLocationChange = () => {
       const path = window.location.pathname;
       const hash = window.location.hash;
-      if (path.startsWith("/admin") || hash.includes("admin")) {
-        setCurrentRoute("admin");
-      } else if (
+      const isAppPath =
         path.startsWith("/app") ||
         path.startsWith("/dashboard") ||
         hash.includes("app") ||
-        hash.includes("dashboard")
-      ) {
-        setCurrentRoute("app");
+        hash.includes("dashboard") ||
+        hash.includes("tab=");
+
+      if (path.startsWith("/admin") || hash.includes("admin")) {
+        setCurrentRoute("admin");
+      } else if (isAppPath) {
+        if (!authLoading && !isUserAuthenticated) {
+          // Guard: Unauthenticated user cannot access /app
+          window.history.replaceState(null, "", "/");
+          setCurrentRoute("landing");
+          setShowLoginRegisterModal(true);
+        } else {
+          setCurrentRoute("app");
+        }
       } else {
         setCurrentRoute("landing");
       }
+
+      const parsedTab = extractTabFromHash(hash);
+      if (parsedTab) {
+        setActiveTab(parsedTab);
+      }
     };
+
+    handleLocationChange();
 
     window.addEventListener("popstate", handleLocationChange);
     window.addEventListener("hashchange", handleLocationChange);
@@ -198,7 +253,7 @@ export default function App() {
       window.removeEventListener("popstate", handleLocationChange);
       window.removeEventListener("hashchange", handleLocationChange);
     };
-  }, []);
+  }, [authLoading, isUserAuthenticated]);
 
   const navigateToLanding = () => {
     window.history.pushState(null, "", "/");
@@ -213,17 +268,31 @@ export default function App() {
   };
 
   const navigateToApp = () => {
+    if (!isUserAuthenticated) {
+      setShowLoginRegisterModal(true);
+      return;
+    }
     window.history.pushState(null, "", "/app");
     setCurrentRoute("app");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // App Core State
-  const [userProfile, setUserProfile] = useState<UserProfile>(EMPTY_USER_PROFILE);
-  const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(true); // Unlocked by default, with 1-click lock
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    try {
+      const cached = localStorage.getItem("voultix_user_profile");
+      if (cached) return JSON.parse(cached);
+    } catch {}
+    return EMPTY_USER_PROFILE;
+  });
+  const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(() => {
+    try {
+      const stored = sessionStorage.getItem("voultix_vault_unlocked");
+      if (stored !== null) return stored === "true";
+    } catch {}
+    return true;
+  }); // Unlocked by default, with 1-click lock
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false); // Biometric modal
-  const [currentUser, setCurrentUser] = useState<any>(null); // Firebase auth user
-  const [showLoginRegisterModal, setShowLoginRegisterModal] = useState<boolean>(false); // User Auth Modal (Email/Google/Apple)
   const [showPushNotificationModal, setShowPushNotificationModal] = useState<boolean>(false); // PC & Mobile Push Center
   const [currency, setCurrency] = useState<string>(() => {
     try {
@@ -236,14 +305,6 @@ export default function App() {
   const [showAiAdvisorDrawer, setShowAiAdvisorDrawer] = useState<boolean>(false);
   const [aiAdvisorInitialPrompt, setAiAdvisorInitialPrompt] = useState<string | undefined>(undefined);
   const [showResetDataModal, setShowResetDataModal] = useState<boolean>(false); // Clear All User Data confirmation modal
-  const [activeTab, setActiveTab] = useState<string>(() => {
-    try {
-      const tab = new URLSearchParams(window.location.hash.slice(1)).get("tab");
-      return TAB_IDS.includes(tab as TabId) ? (tab as TabId) : "overview";
-    } catch {
-      return "overview";
-    }
-  });
   const [firebaseUserId, setFirebaseUserId] = useState<string>("user-1");
   const [firebaseConnected, setFirebaseConnected] = useState<boolean>(false);
 
@@ -251,7 +312,9 @@ export default function App() {
   const changeTab = (tab: string) => {
     setActiveTab(tab);
     try {
-      window.history.replaceState(null, "", `#tab=${tab}`);
+      const isAppPath = window.location.pathname.startsWith("/app");
+      const targetUrl = isAppPath ? `/app#tab=${tab}` : `#tab=${tab}`;
+      window.history.replaceState(null, "", targetUrl);
     } catch {
       /* noop */
     }
@@ -344,9 +407,9 @@ export default function App() {
     try {
       const cached = localStorage.getItem("voultix_recurring_rules");
       if (cached !== null) return JSON.parse(cached);
-      return INITIAL_RECURRING_RULES;
+      return [];
     } catch {
-      return INITIAL_RECURRING_RULES;
+      return [];
     }
   });
 
@@ -433,6 +496,9 @@ export default function App() {
   useEffect(() => {
     async function hydrateFromIndexedDB() {
       try {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          return;
+        }
         const cached = await loadAllCachedFinancialData();
         if (cached) {
           if (cached.userProfile) {
@@ -632,6 +698,12 @@ export default function App() {
     } catch {}
   }, [recurringLogs]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("voultix_user_profile", JSON.stringify(userProfile));
+    } catch {}
+  }, [userProfile]);
+
   // Handler: Update Subscription Tier (Free vs Pro)
   const handleUpdateSubscription = async (tier: "free" | "pro") => {
     setUserProfile((prev) => ({
@@ -653,10 +725,29 @@ export default function App() {
     try {
       await logoutUser();
       setCurrentUser(null);
-      setUserProfile((prev) => ({
-        ...prev,
-        authProvider: undefined,
-      }));
+      setFirebaseUserId("user-1");
+      setUserProfile(EMPTY_USER_PROFILE);
+      setExpenses([]);
+      setIncomes([]);
+      setCards([]);
+      setAccounts([]);
+      setBankLoans([]);
+      setMoneyLent([]);
+      setRecurringRules([]);
+      setRecurringLogs([]);
+      setAlerts([]);
+      setBudgetItems([]);
+
+      try {
+        const allKeys = Object.keys(localStorage);
+        for (const key of allKeys) {
+          if (key.startsWith("voultix_")) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch {}
+
+      navigateToLanding();
     } catch (e) {
       console.warn("Sign out warning:", e);
     }
@@ -664,6 +755,10 @@ export default function App() {
 
   // Handler: Auth Success (Login, Register, Google, Apple)
   const handleAuthSuccess = (authUser: any, profileUpdates?: Partial<UserProfile>) => {
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
+
     setCurrentUser(authUser);
     if (authUser?.uid) {
       setFirebaseUserId(authUser.uid);
@@ -674,6 +769,18 @@ export default function App() {
         ...profileUpdates,
       }));
     }
+    setShowLoginRegisterModal(false);
+    window.history.pushState(null, "", "/app");
+    setCurrentRoute("app");
+
+    // Check if new user needs basic setup
+    if (
+      profileUpdates?.currencyConfigured === false ||
+      (!userProfile.currencyConfigured && !profileUpdates?.currencyConfigured)
+    ) {
+      setShowCurrencyModal(true);
+    }
+
     // Instant Push Alert Notification on PC and Mobile
     triggerPushNotification({
       title: "Voultix Sign-In Verified 🔐",
@@ -710,147 +817,201 @@ export default function App() {
     }
   };
 
-  // Initialize Firebase Authentication, Service Worker Push, and Firestore Listeners
+  // 1. One-time Setup: Service Worker, Connection Test & Auth State Observer
   useEffect(() => {
-    let unsubs: (() => void)[] = [];
-
-    // Register Service Worker for PC & Mobile Web Push Notifications
     registerPushServiceWorker().catch((err) =>
       console.warn("Push Service Worker initial registration notice:", err)
     );
 
-    // Listen to real-time auth changes
+    testFirestoreConnection()
+      .then((connected) => setFirebaseConnected(connected))
+      .catch(() => setFirebaseConnected(false));
+
     const unsubAuth = subscribeAuthUser((authUser) => {
-      if (authUser) {
+      if (authUser && !authUser.isAnonymous) {
         setCurrentUser(authUser);
         setFirebaseUserId(authUser.uid);
+      } else {
+        setCurrentUser(null);
+        setFirebaseUserId("user-1");
       }
+      setAuthLoading(false);
     });
-    unsubs.push(unsubAuth);
 
-    async function initFirebase() {
-      try {
-        await testFirestoreConnection();
-        setFirebaseConnected(true);
-
-        const authUser = await ensureAuthenticated();
-        const uid = authUser?.uid || "user-1";
-        setFirebaseUserId(uid);
-        if (authUser) {
+    ensureAuthenticated()
+      .then((authUser) => {
+        if (authUser && !authUser.isAnonymous) {
           setCurrentUser(authUser);
+          setFirebaseUserId(authUser.uid);
+        } else {
+          setCurrentUser(null);
+          setFirebaseUserId("user-1");
         }
+      })
+      .catch(console.warn)
+      .finally(() => {
+        setAuthLoading(false);
+      });
 
-        // 1. Subscribe to User Profile
-        const unsubUser = subscribeUserProfile(uid, (remoteProfile) => {
-          if (remoteProfile) {
-            setUserProfile((prev) => ({
-              ...prev,
-              ...remoteProfile,
-            }));
-            if (remoteProfile.currency) {
-              setCurrency(remoteProfile.currency);
-            }
-            if (remoteProfile.currencyConfigured) {
-              setShowCurrencyModal(false);
-            }
+    return () => {
+      unsubAuth();
+    };
+  }, []);
+
+  // 2. Reactive Data Subscriptions for the Active Authenticated User ID
+  useEffect(() => {
+    const uid = firebaseUserId || currentUser?.uid || "user-1";
+    let unsubs: (() => void)[] = [];
+
+    try {
+      // 1. Subscribe to User Profile
+      const unsubUser = subscribeUserProfile(uid, (remoteProfile) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          return;
+        }
+        if (remoteProfile) {
+          setUserProfile((prev) => ({
+            ...prev,
+            ...remoteProfile,
+          }));
+          if (remoteProfile.currency) {
+            setCurrency(remoteProfile.currency);
+          }
+          if (remoteProfile.currencyConfigured) {
+            setShowCurrencyModal(false);
           } else {
-            // First time: initialize user profile in Firestore (empty, no demo salary)
-            saveUserProfileToFirestore(uid, {
-              ...EMPTY_USER_PROFILE,
-              id: uid,
-            });
+            setShowCurrencyModal(true);
           }
-        });
-        unsubs.push(unsubUser);
+        } else {
+          // First time: initialize user profile in Firestore (clean defaults)
+          saveUserProfileToFirestore(uid, {
+            ...EMPTY_USER_PROFILE,
+            id: uid,
+          });
+          setShowCurrencyModal(true);
+        }
+      });
+      unsubs.push(unsubUser);
 
-        // 2. Subscribe to Budgets
-        const unsubBudgets = subscribeBudgets(uid, (remoteBudgets) => {
-          if (remoteBudgets && remoteBudgets.length > 0) {
-            setBudgetItems(remoteBudgets);
-          } else {
-            setBudgetItems([]);
-          }
-        });
-        unsubs.push(unsubBudgets);
+      // 2. Subscribe to Budgets
+      const unsubBudgets = subscribeBudgets(uid, (remoteBudgets) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setBudgetItems([]);
+          return;
+        }
+        if (remoteBudgets && remoteBudgets.length > 0) {
+          setBudgetItems(remoteBudgets);
+        } else {
+          setBudgetItems([]);
+        }
+      });
+      unsubs.push(unsubBudgets);
 
-        // 3. Subscribe to Expenses
-        const unsubExpenses = subscribeExpenses(uid, (remoteExpenses) => {
-          if (remoteExpenses && remoteExpenses.length > 0) {
-            setExpenses(remoteExpenses);
-          } else {
-            setExpenses([]);
-          }
-        });
-        unsubs.push(unsubExpenses);
+      // 3. Subscribe to Expenses
+      const unsubExpenses = subscribeExpenses(uid, (remoteExpenses) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setExpenses([]);
+          return;
+        }
+        if (remoteExpenses && remoteExpenses.length > 0) {
+          setExpenses(remoteExpenses);
+        } else {
+          setExpenses([]);
+        }
+      });
+      unsubs.push(unsubExpenses);
 
-        // 4. Subscribe to Cards
-        const unsubCards = subscribeCards(uid, (remoteCards) => {
-          if (remoteCards && remoteCards.length > 0) {
-            setCards(remoteCards);
-          } else {
-            setCards([]);
-          }
-        });
-        unsubs.push(unsubCards);
+      // 4. Subscribe to Cards
+      const unsubCards = subscribeCards(uid, (remoteCards) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setCards([]);
+          return;
+        }
+        if (remoteCards && remoteCards.length > 0) {
+          setCards(remoteCards);
+        } else {
+          setCards([]);
+        }
+      });
+      unsubs.push(unsubCards);
 
-        // 5. Subscribe to Accounts
-        const unsubAccounts = subscribeAccounts(uid, (remoteAccounts) => {
-          if (remoteAccounts && remoteAccounts.length > 0) {
-            setAccounts(remoteAccounts);
-          } else {
-            setAccounts([]);
-          }
-        });
-        unsubs.push(unsubAccounts);
+      // 5. Subscribe to Accounts
+      const unsubAccounts = subscribeAccounts(uid, (remoteAccounts) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setAccounts([]);
+          return;
+        }
+        if (remoteAccounts && remoteAccounts.length > 0) {
+          setAccounts(remoteAccounts);
+        } else {
+          setAccounts([]);
+        }
+      });
+      unsubs.push(unsubAccounts);
 
-        // 6. Subscribe to Incomes
-        const unsubIncomes = subscribeIncomes(uid, (remoteIncomes) => {
-          if (remoteIncomes && remoteIncomes.length > 0) {
-            setIncomes(remoteIncomes);
-          } else {
-            setIncomes([]);
-          }
-        });
-        unsubs.push(unsubIncomes);
+      // 6. Subscribe to Incomes
+      const unsubIncomes = subscribeIncomes(uid, (remoteIncomes) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setIncomes([]);
+          return;
+        }
+        if (remoteIncomes && remoteIncomes.length > 0) {
+          setIncomes(remoteIncomes);
+        } else {
+          setIncomes([]);
+        }
+      });
+      unsubs.push(unsubIncomes);
 
-        // 7. Subscribe to Bank Loans
-        const unsubLoans = subscribeLoans(uid, (remoteLoans) => {
-          if (remoteLoans && remoteLoans.length > 0) {
-            setBankLoans(remoteLoans);
-          } else {
-            setBankLoans([]);
-          }
-        });
-        unsubs.push(unsubLoans);
+      // 7. Subscribe to Bank Loans
+      const unsubLoans = subscribeLoans(uid, (remoteLoans) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setBankLoans([]);
+          return;
+        }
+        if (remoteLoans && remoteLoans.length > 0) {
+          setBankLoans(remoteLoans);
+        } else {
+          setBankLoans([]);
+        }
+      });
+      unsubs.push(unsubLoans);
 
-        // 8. Subscribe to Money Lent
-        const unsubMoneyLent = subscribeMoneyLent(uid, (remoteLent) => {
-          if (remoteLent && remoteLent.length > 0) {
-            setMoneyLent(remoteLent);
-          } else {
-            setMoneyLent([]);
-          }
-        });
-        unsubs.push(unsubMoneyLent);
+      // 8. Subscribe to Money Lent
+      const unsubMoneyLent = subscribeMoneyLent(uid, (remoteLent) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setMoneyLent([]);
+          return;
+        }
+        if (remoteLent && remoteLent.length > 0) {
+          setMoneyLent(remoteLent);
+        } else {
+          setMoneyLent([]);
+        }
+      });
+      unsubs.push(unsubMoneyLent);
 
-        // 9. Subscribe to Recurring Transaction Rules
-        const unsubRecurring = subscribeRecurringRules(uid, (remoteRules) => {
-          if (remoteRules && remoteRules.length > 0) {
-            setRecurringRules(remoteRules);
-          }
-        });
-        unsubs.push(unsubRecurring);
-      } catch (err) {
-        console.warn("Firebase initialization warning (using local fallback state):", err);
-      }
+      // 9. Subscribe to Recurring Transaction Rules
+      const unsubRecurring = subscribeRecurringRules(uid, (remoteRules) => {
+        if (localStorage.getItem("voultix_data_cleared") === "true") {
+          setRecurringRules([]);
+          return;
+        }
+        if (remoteRules && remoteRules.length > 0) {
+          setRecurringRules(remoteRules);
+        } else {
+          setRecurringRules([]);
+        }
+      });
+      unsubs.push(unsubRecurring);
+    } catch (err) {
+      console.warn("Firebase initialization warning (using local fallback state):", err);
     }
-
-    initFirebase();
 
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, []);
+  }, [firebaseUserId]);
 
   // Consolidated Net Liquidity & Comprehensive Net Worth
   const totalAccountBalances = useMemo(
@@ -903,9 +1064,8 @@ export default function App() {
   }, [effectiveMonthlyIncome, budgetItems, cards, accounts, bankLoans, moneyLent]);
 
   // Handler: Full User Data Reset (Clean Slate for fresh testing)
-  const handleResetAllUserData = () => {
-    if (checkReadOnlyGuard("Resetting all financial portfolio data")) return;
-
+  const handleResetAllUserData = async () => {
+    // 1. Reset React State
     setExpenses([]);
     setIncomes([]);
     setCards([]);
@@ -918,6 +1078,17 @@ export default function App() {
     setBudgetItems([]);
     setUserProfile(EMPTY_USER_PROFILE);
 
+    // 2. Wipe all local storage keys
+    try {
+      const allKeys = Object.keys(localStorage);
+      for (const key of allKeys) {
+        if (key.startsWith("voultix_") || key.startsWith("finvault_")) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch {}
+
+    // 3. Set explicit empty markers in localStorage
     localStorage.setItem("voultix_data_cleared", "true");
     localStorage.setItem("voultix_expenses", JSON.stringify([]));
     localStorage.setItem("voultix_incomes", JSON.stringify([]));
@@ -929,27 +1100,27 @@ export default function App() {
     localStorage.setItem("voultix_recurring_logs", JSON.stringify([]));
     localStorage.setItem("voultix_ocr_drafts", JSON.stringify([]));
     localStorage.setItem("voultix_budget_items", JSON.stringify([]));
-    try {
-      const rawProf = localStorage.getItem("voultix_user_profile");
-      const prof = rawProf ? JSON.parse(rawProf) : {};
-      localStorage.setItem("voultix_user_profile", JSON.stringify({ ...prof, monthlySalary: 0 }));
-    } catch {}
+    localStorage.setItem("voultix_user_profile", JSON.stringify(EMPTY_USER_PROFILE));
 
-    if (firebaseUserId) {
-      clearAllUserFirestoreData(firebaseUserId).catch(console.warn);
-      saveUserProfileToFirestore(firebaseUserId, { monthlySalary: 0 }).catch(console.warn);
-    }
+    // 4. Wipe IndexedDB offline cache and mutation queue
+    await clearOfflineMutationQueue().catch(console.warn);
+    await clearOfflineCache().catch(console.warn);
+
+    // 5. Wipe all Firestore cloud documents and subcollections for the authenticated user
+    const targetUid = currentUser?.uid || firebaseUserId || "user-1";
+    await clearAllUserFirestoreData(targetUid).catch(console.warn);
 
     setShowResetDataModal(false);
+    setShowCurrencyModal(true);
 
     triggerPushNotification({
       title: "Account Reset Complete 🔄",
-      body: "All personal finance records, accounts, and cards have been reset to a fresh zero-balance state.",
+      body: "All personal finance records have been cleared. Please complete your basic vault setup.",
       category: "budget",
     });
   };
 
-  // Handler: Confirm Currency Setup
+  // Handler: Confirm Currency Preference
   const handleConfirmCurrency = async (newCurrency: string) => {
     if (checkReadOnlyGuard("Changing system currency")) return;
 
@@ -968,9 +1139,114 @@ export default function App() {
     }
   };
 
+  // Handler: Confirm Comprehensive Initial Account Setup Wizard
+  const handleConfirmSetup = async (setupData: BasicSetupData) => {
+    if (checkReadOnlyGuard("Completing initial account setup")) return;
+
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
+
+    const updatedProfile: UserProfile = {
+      ...userProfile,
+      name: setupData.name || userProfile.name,
+      currency: setupData.currency,
+      monthlySalary: setupData.monthlySalary,
+      currencyConfigured: true,
+    };
+
+    setCurrency(setupData.currency);
+    setUserProfile(updatedProfile);
+    localStorage.setItem("voultix_user_profile", JSON.stringify(updatedProfile));
+
+    // Save profile to Firestore
+    saveUserProfileToFirestore(firebaseUserId, updatedProfile).catch(console.warn);
+
+    // 1. Initial Income stream if provided
+    if (setupData.incomeStream && setupData.incomeStream.amount > 0) {
+      const newIncomeId = `inc-${Date.now()}`;
+      const newIncome: IncomeRecord = {
+        id: newIncomeId,
+        sourceName: setupData.incomeStream.sourceName,
+        amount: setupData.incomeStream.amount,
+        date: new Date().toISOString().split("T")[0],
+        frequency: setupData.incomeStream.frequency,
+        category: setupData.incomeStream.category,
+        isRecurring: true,
+      };
+      setIncomes([newIncome]);
+      localStorage.setItem("voultix_incomes", JSON.stringify([newIncome]));
+      saveIncomeToFirestore(firebaseUserId, newIncome).catch(console.warn);
+    }
+
+    // 2. Initial Budget Allocations if provided
+    if (setupData.budgetAllocations && setupData.budgetAllocations.length > 0) {
+      const CATEGORY_ICONS: Record<string, { color: string; iconName: string }> = {
+        "House Rent": { color: "#6366f1", iconName: "Home" },
+        "Electricity & Bills": { color: "#f59e0b", iconName: "Zap" },
+        "Groceries": { color: "#10b981", iconName: "ShoppingCart" },
+        "Food & Dining": { color: "#f43f5e", iconName: "Utensils" },
+        "Travel": { color: "#0ea5e9", iconName: "Car" },
+        "Savings": { color: "#10b981", iconName: "PiggyBank" },
+        "Investments": { color: "#8b5cf6", iconName: "TrendingUp" },
+        "Shopping": { color: "#ec4899", iconName: "ShoppingBag" },
+        "Entertainment": { color: "#d946ef", iconName: "Film" },
+        "Emergency Fund": { color: "#14b8a6", iconName: "Shield" },
+        "Healthcare": { color: "#ef4444", iconName: "HeartPulse" },
+        "Other": { color: "#64748b", iconName: "MoreHorizontal" },
+      };
+
+      const newBudgets: BudgetItem[] = setupData.budgetAllocations.map((alloc, idx) => ({
+        id: `b-init-${Date.now()}-${idx}`,
+        category: alloc.category,
+        estimated: alloc.estimated,
+        actual: 0,
+        iconName: CATEGORY_ICONS[alloc.category]?.iconName || "DollarSign",
+        color: CATEGORY_ICONS[alloc.category]?.color || "#10b981",
+        notes: `Initial monthly cap for ${alloc.category}`,
+      }));
+
+      setBudgetItems(newBudgets);
+      localStorage.setItem("voultix_budget_items", JSON.stringify(newBudgets));
+      for (const item of newBudgets) {
+        saveBudgetItemToFirestore(firebaseUserId, item).catch(console.warn);
+      }
+    }
+
+    // 3. Initial Primary Bank/Payment Account if provided
+    if (setupData.primaryAccount) {
+      const newAccId = `acc-${Date.now()}`;
+      const newAccount: BankAccount = {
+        id: newAccId,
+        name: setupData.primaryAccount.name,
+        institution: setupData.primaryAccount.institution,
+        bankName: setupData.primaryAccount.institution,
+        type: setupData.primaryAccount.type,
+        balance: setupData.primaryAccount.balance,
+        accountNumberMask: "•••• 1001",
+        color: setupData.primaryAccount.color,
+      };
+
+      setAccounts([newAccount]);
+      localStorage.setItem("voultix_accounts", JSON.stringify([newAccount]));
+      saveAccountToFirestore(firebaseUserId, newAccount).catch(console.warn);
+    }
+
+    setShowCurrencyModal(false);
+
+    triggerPushNotification({
+      title: "🎉 Voultix Setup Complete!",
+      body: `Configured in ${setupData.currency} for ${setupData.name || "User"}. Your personal financial dashboard is ready.`,
+      category: "ai",
+    });
+  };
+
   // Handler: Add Expense (from OCR scan or manual) & Trigger Real-Time Alerts
   const handleAddExpense = (newExpenseData: Omit<ExpenseRecord, "id">) => {
     if (checkReadOnlyGuard("Logging an expense or receipt")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const newId = `exp-${Date.now()}`;
     const newExpense: ExpenseRecord = {
@@ -1285,6 +1561,9 @@ export default function App() {
   // Handler: Add Budget Category
   const handleAddBudgetItem = (newItem: Omit<BudgetItem, "id">) => {
     if (checkReadOnlyGuard("Adding a budget category")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const itemWithId: BudgetItem = { ...newItem, id: `budget-${Date.now()}` };
     setBudgetItems((prev) => [...prev, itemWithId]);
@@ -1332,6 +1611,9 @@ export default function App() {
   // Handler: Cards
   const handleAddCard = (newCard: Omit<PaymentCard, "id">) => {
     if (checkReadOnlyGuard("Linking a payment card")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const cardWithId: PaymentCard = { ...newCard, id: `card-${Date.now()}` };
     setCards((prev) => [...prev, cardWithId]);
@@ -1351,6 +1633,9 @@ export default function App() {
   // Handler: Accounts
   const handleAddAccount = (newAcc: Omit<BankAccount, "id">) => {
     if (checkReadOnlyGuard("Adding a bank account")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const accWithId: BankAccount = { ...newAcc, id: `acc-${Date.now()}` };
     setAccounts((prev) => [...prev, accWithId]);
@@ -1370,6 +1655,9 @@ export default function App() {
   // Handler: Incomes
   const handleAddIncome = (newIncome: Omit<IncomeRecord, "id">, creditAccountId?: string) => {
     if (checkReadOnlyGuard("Logging an income stream")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const incomeWithId: IncomeRecord = { ...newIncome, id: `inc-${Date.now()}` };
     setIncomes((prev) => [incomeWithId, ...prev]);
@@ -1423,6 +1711,9 @@ export default function App() {
   // Handler: Receive an existing income stream again (credits account, logs a dated income record)
   const handleReceiveIncomeAgain = (income: IncomeRecord, amount: number, targetAccountId: string) => {
     if (checkReadOnlyGuard("Recording income stream deposit")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const today = new Date().toISOString().split("T")[0];
     const receivedRecord: IncomeRecord = {
@@ -1467,6 +1758,9 @@ export default function App() {
   // Handler: Bank Loans
   const handleAddBankLoan = (newLoan: Omit<BankLoan, "id">) => {
     if (checkReadOnlyGuard("Adding a bank loan obligation")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const loanWithId: BankLoan = { ...newLoan, id: `loan-${Date.now()}` };
     setBankLoans((prev) => [...prev, loanWithId]);
@@ -1545,6 +1839,9 @@ export default function App() {
   // Handler: Money Lent to Others ("I Give Others" / Receivables)
   const handleAddMoneyLent = (newRecord: Omit<MoneyLentRecord, "id">, sourceAccountId?: string) => {
     if (checkReadOnlyGuard("Recording personal money lent")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
 
     const recordWithId: MoneyLentRecord = { ...newRecord, id: `lent-${Date.now()}` };
     setMoneyLent((prev) => [recordWithId, ...prev]);
@@ -1747,6 +2044,9 @@ export default function App() {
     newRuleData: Omit<RecurringTransactionRule, "id" | "createdAt" | "totalLoggedCount">
   ) => {
     if (checkReadOnlyGuard("Creating a recurring schedule rule")) return;
+    try {
+      localStorage.removeItem("voultix_data_cleared");
+    } catch {}
     const newRule: RecurringTransactionRule = {
       ...newRuleData,
       id: `rec-${Date.now()}`,
@@ -1868,6 +2168,14 @@ export default function App() {
   const handleToggleVaultLock = () => {
     if (isVaultUnlocked) {
       setIsVaultUnlocked(false);
+      try {
+        sessionStorage.setItem("voultix_vault_unlocked", "false");
+      } catch {}
+      triggerPushNotification({
+        title: "Vault Privacy Locked 🔒",
+        body: "All balances, income streams, and financial figures are now masked with ••••.",
+        category: "budget",
+      });
     } else {
       setShowAuthModal(true);
     }
@@ -1897,10 +2205,7 @@ export default function App() {
           onClose={() => setShowLoginRegisterModal(false)}
           currentUser={currentUser}
           userProfile={userProfile}
-          onAuthSuccess={(authUser, profileUpdates) => {
-            handleAuthSuccess(authUser, profileUpdates);
-            navigateToApp();
-          }}
+          onAuthSuccess={handleAuthSuccess}
         />
         <PushNotificationManager
           isOpen={showPushNotificationModal}
@@ -1910,6 +2215,47 @@ export default function App() {
             setActiveTab(tab);
             navigateToApp();
           }}
+        />
+      </>
+    );
+  }
+
+  // Protected App Route Guard: Non-authenticated users cannot access /app
+  if (currentRoute === "app" && !isUserAuthenticated) {
+    if (authLoading) {
+      return (
+        <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-slate-800">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/30 animate-pulse mb-4">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <div className="text-base font-bold font-display text-slate-900">
+            Verifying Voultix Secure Session...
+          </div>
+          <p className="text-xs text-slate-500 mt-1">Checking authentication vault permissions</p>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <LandingPage
+          onLaunchApp={() => setShowLoginRegisterModal(true)}
+          onOpenAuth={() => setShowLoginRegisterModal(true)}
+          onOpenAdmin={navigateToAdmin}
+          onOpenPushManager={() => setShowPushNotificationModal(true)}
+          userProfile={userProfile}
+          currentUser={currentUser}
+          currency={currency}
+        />
+        <AuthModal
+          isOpen={true}
+          onClose={() => {
+            setShowLoginRegisterModal(false);
+            navigateToLanding();
+          }}
+          currentUser={currentUser}
+          userProfile={userProfile}
+          onAuthSuccess={handleAuthSuccess}
         />
       </>
     );
@@ -2132,6 +2478,7 @@ export default function App() {
             isVaultUnlocked={isVaultUnlocked}
             onOpenAdvisorDrawer={(prompt) => openAiAdvisorDrawer(prompt)}
             onApplyBlueprintToBudget={handleApplyBlueprintToBudget}
+            onNavigateToTab={(tab) => changeTab(tab)}
           />
         )}
 
@@ -2273,8 +2620,8 @@ export default function App() {
       </div>
 
       {/* Native Mobile Bottom App Navigation Bar (Mobile Screens < md) */}
-      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 pb-safe shadow-[0_-4px_25px_rgba(0,0,0,0.08)]">
-        <div className="grid grid-cols-5 h-16 items-center px-1">
+      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 pb-safe shadow-[0_-4px_30px_rgba(0,0,0,0.09)]">
+        <div className="grid grid-cols-5 h-16 items-center px-2">
           {/* Tab 1: Overview / Home */}
           <button
             type="button"
@@ -2283,14 +2630,17 @@ export default function App() {
               changeTab("overview");
               setShowMobileMoreSheet(false);
             }}
-            className={`flex flex-col items-center justify-center py-1 transition-all ${
+            className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 cursor-pointer ${
               activeTab === "overview" && !showMobileMoreSheet
                 ? "text-emerald-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
-            <LayoutDashboard className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Home</span>
+            <LayoutDashboard className="w-5 h-5" />
+            <span className="text-[10px] tracking-tight mt-0.5">Home</span>
+            {activeTab === "overview" && !showMobileMoreSheet && (
+              <span className="w-4 h-0.5 rounded-full bg-emerald-600 mt-0.5 animate-in fade-in" />
+            )}
           </button>
 
           {/* Tab 2: Daily Activity (Expenses & Incomes) */}
@@ -2301,18 +2651,21 @@ export default function App() {
               changeTab("daily_expenses");
               setShowMobileMoreSheet(false);
             }}
-            className={`flex flex-col items-center justify-center py-1 transition-all ${
+            className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 cursor-pointer ${
               activeTab === "daily_expenses" && !showMobileMoreSheet
                 ? "text-emerald-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
-            <Receipt className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Activity</span>
+            <Receipt className="w-5 h-5" />
+            <span className="text-[10px] tracking-tight mt-0.5">Activity</span>
+            {activeTab === "daily_expenses" && !showMobileMoreSheet && (
+              <span className="w-4 h-0.5 rounded-full bg-emerald-600 mt-0.5 animate-in fade-in" />
+            )}
           </button>
 
           {/* Center Hero Tab: OCR Scanner */}
-          <div className="flex justify-center -mt-5">
+          <div className="flex justify-center -mt-6">
             <button
               type="button"
               id="mobile-bottom-tab-scan"
@@ -2320,7 +2673,7 @@ export default function App() {
                 changeTab("ocr_scanner");
                 setShowMobileMoreSheet(false);
               }}
-              className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/35 border-2 border-white active:scale-90 transition-transform cursor-pointer"
+              className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-400 text-white flex items-center justify-center shadow-lg shadow-emerald-600/40 border-[3px] border-white active:scale-90 transition-transform cursor-pointer"
               title="Scan Receipt with Gemini OCR"
             >
               <Camera className="w-6 h-6" />
@@ -2335,14 +2688,17 @@ export default function App() {
               changeTab("budget_planner");
               setShowMobileMoreSheet(false);
             }}
-            className={`flex flex-col items-center justify-center py-1 transition-all ${
+            className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 cursor-pointer ${
               activeTab === "budget_planner" && !showMobileMoreSheet
                 ? "text-emerald-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
-            <Wallet className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Budget</span>
+            <Wallet className="w-5 h-5" />
+            <span className="text-[10px] tracking-tight mt-0.5">Budget</span>
+            {activeTab === "budget_planner" && !showMobileMoreSheet && (
+              <span className="w-4 h-0.5 rounded-full bg-emerald-600 mt-0.5 animate-in fade-in" />
+            )}
           </button>
 
           {/* Tab 4: More Tools / Hub */}
@@ -2350,14 +2706,17 @@ export default function App() {
             type="button"
             id="mobile-bottom-tab-more"
             onClick={() => setShowMobileMoreSheet(!showMobileMoreSheet)}
-            className={`flex flex-col items-center justify-center py-1 transition-all ${
-              showMobileMoreSheet
+            className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 cursor-pointer relative ${
+              showMobileMoreSheet || (activeTab !== "overview" && activeTab !== "daily_expenses" && activeTab !== "budget_planner" && activeTab !== "ocr_scanner")
                 ? "text-emerald-600 font-bold"
                 : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
-            <MoreHorizontal className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">More</span>
+            <MoreHorizontal className="w-5 h-5" />
+            <span className="text-[10px] tracking-tight mt-0.5">Hubs</span>
+            {(showMobileMoreSheet || (activeTab !== "overview" && activeTab !== "daily_expenses" && activeTab !== "budget_planner" && activeTab !== "ocr_scanner")) && (
+              <span className="w-4 h-0.5 rounded-full bg-emerald-600 mt-0.5 animate-in fade-in" />
+            )}
           </button>
         </div>
       </nav>
@@ -2877,12 +3236,14 @@ export default function App() {
         onConfirmSweep={handleMonthEndSweep}
       />
 
-      {/* Mandatory Currency Setup Modal (prompts on account start) */}
+      {/* Essential Account Setup Wizard (prompts on register, reset data, or currency edit) */}
       <CurrencySetupModal
         isOpen={showCurrencyModal}
         currentCurrency={currency}
+        initialName={userProfile.name}
         monthlySalary={userProfile.monthlySalary}
         onConfirm={handleConfirmCurrency}
+        onCompleteSetup={handleConfirmSetup}
         allowClose={userProfile.currencyConfigured}
         onClose={() => setShowCurrencyModal(false)}
       />
@@ -2893,7 +3254,15 @@ export default function App() {
         userProfile={userProfile}
         onAuthenticated={() => {
           setIsVaultUnlocked(true);
+          try {
+            sessionStorage.setItem("voultix_vault_unlocked", "true");
+          } catch {}
           setShowAuthModal(false);
+          triggerPushNotification({
+            title: "Vault Unlocked 🔓",
+            body: "Biometric authentication verified. Sensitive balances are now unmasked.",
+            category: "budget",
+          });
         }}
         onClose={() => setShowAuthModal(false)}
         onUpdateProfileAvatar={(newAvatarUrl: string) => {
@@ -2981,27 +3350,48 @@ export default function App() {
         onOpenOfflineInfo={() => setShowOfflineModal(true)}
       />
 
-      {/* Professional Footer */}
-      <footer className="bg-white border-t border-slate-200 py-6 mt-12 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      {/* Minimal & User-Friendly Footer */}
+      <footer className="bg-white/80 backdrop-blur-md border-t border-slate-200/80 mt-12 py-3.5 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+          {/* Left: Brand Mark & Copyright */}
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span className="font-semibold text-slate-700">Voultix</span>
-            <span>•</span>
-            <span>Your data stays on your device</span>
+            <div
+              onClick={navigateToLanding}
+              className="flex items-center gap-1.5 cursor-pointer group"
+              title="Back to Voultix Home"
+            >
+              <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform">
+                <Sparkles className="w-3.5 h-3.5 text-white" />
+              </div>
+              <span className="font-extrabold text-slate-900 tracking-tight font-display">
+                Voultix <span className="text-emerald-600 font-black">AI</span>
+              </span>
+            </div>
+            <span className="text-slate-300">•</span>
+            <span>© {new Date().getFullYear()} All rights reserved.</span>
           </div>
-          <div className="flex items-center gap-4">
+
+          {/* Center: Privacy Guarantee */}
+          <div className="hidden md:flex items-center gap-1.5 text-slate-500 text-xs">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>Bank-grade encryption • 100% On-Device Privacy</span>
+          </div>
+
+          {/* Right: Live Cloud / Offline Status & Back to Top */}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-semibold text-[11px]">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{firebaseConnected ? "Cloud Synced" : "Local Vault"}</span>
+            </div>
+
             <button
               type="button"
-              onClick={navigateToAdmin}
-              className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-bold transition-colors cursor-pointer"
-              title="Open Administration Dashboard (/admin)"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors font-medium text-xs cursor-pointer"
+              title="Scroll smoothly to the top of the page"
             >
-              <Shield className="w-3.5 h-3.5 text-indigo-500" />
-              <span>Admin Dashboard</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-mono">
-                /admin
-              </span>
+              <ArrowUp className="w-3.5 h-3.5 text-slate-400" />
+              <span>Back to top</span>
             </button>
           </div>
         </div>

@@ -75,10 +75,81 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
   const [activeTabFilter, setActiveTabFilter] = useState<"all" | "overspent" | "healthy">("all");
 
-  const monthlySalary = userProfile.monthlySalary || 32300;
+  const monthlySalary = userProfile.monthlySalary || 0;
 
   // Fetch or generate personalized advice
   const fetchAdvice = async (focus = selectedFocus) => {
+    // If portfolio is completely empty or cleared, handle immediately with zero state
+    const hasAnyData =
+      monthlySalary > 0 ||
+      incomes.length > 0 ||
+      expenses.length > 0 ||
+      loans.length > 0 ||
+      budgetItems.length > 0 ||
+      cards.some((c) => c.currentBalance > 0) ||
+      moneyLent.length > 0;
+
+    if (!hasAnyData) {
+      setAdvice({
+        overallScore: 100,
+        overallRating: "Fresh Start",
+        generatedAt: new Date().toISOString(),
+        engineUsed: "Voultix Live Fiduciary Engine",
+        currency,
+        summary: "Your financial portfolio has been cleared to a clean zero-balance state. Add your monthly income and record expenses or budget categories to receive live fiduciary guidance.",
+        executiveDiagnosis: {
+          monthlyIncome: 0,
+          totalExpenses: 0,
+          totalLoanEmis: 0,
+          expenseToIncomeRatio: 0,
+          debtToIncomeRatio: 0,
+          discretionaryFreeCashFlow: 0,
+          safeDailySpend: 0,
+          projectedMonthlySavings: 0,
+          projectedAnnualSavings: 0,
+        },
+        categoryDiagnostics: [],
+        spendingLeaks: [],
+        loanDebtImpact: {
+          totalMonthlyEmi: 0,
+          totalOutstandingDebt: 0,
+          emiToIncomePercentage: 0,
+          totalCreditCardDebt: 0,
+          debtBurdenLevel: "Minimal",
+          strategicAdvice: "You have zero active loan or revolving credit card liabilities. Maintain this agility as you add new records.",
+          payoffStrategy: "Debt-Free / N/A",
+          monthlyCashFlowFreeUpOpportunity: 0,
+        },
+        actionPlan: [
+          {
+            priority: 1,
+            action: "Add your monthly income streams or salary",
+            category: "Income",
+            impact: "Enables dynamic safe daily spend calculations",
+            potentialMonthlySavings: 0,
+            timeline: "Immediate",
+          },
+          {
+            priority: 2,
+            action: "Set up monthly category limits in Budget Planner",
+            category: "Budgeting",
+            impact: "Establishes baseline guardrails against overspending",
+            potentialMonthlySavings: 0,
+            timeline: "Next 3 Days",
+          },
+          {
+            priority: 3,
+            action: "Log transactions or scan receipts as you spend",
+            category: "Expenses",
+            impact: "Provides real-time velocity & cash-flow alerts",
+            potentialMonthlySavings: 0,
+            timeline: "Ongoing",
+          },
+        ],
+      });
+      return;
+    }
+
     setIsLoading(true);
     try {
       const response = await fetch("/api/personalized-expense-advice", {
@@ -119,20 +190,20 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
 
   // Local calculation engine in case of offline or server disruption
   const generateLocalDiagnostic = (focus: string) => {
-    const totalExp = budgetItems.reduce((s, b) => s + b.actual, 0) || expenses.reduce((s, e) => s + e.amount, 0) || 22300;
+    const totalExp = budgetItems.reduce((s, b) => s + b.actual, 0) || expenses.reduce((s, e) => s + e.amount, 0);
     const totalEmis = loans.filter((l) => l.status !== "Paid Off").reduce((s, l) => s + l.monthlyEmi, 0);
     const totalDebt = loans.filter((l) => l.status !== "Paid Off").reduce((s, l) => s + l.outstandingBalance, 0);
     const totalCcDebt = cards.filter((c) => c.cardType === "Credit").reduce((s, c) => s + c.currentBalance, 0);
-    const expenseRatio = Math.round((totalExp / (monthlySalary || 1)) * 100);
-    const dtiRatio = Math.round((totalEmis / (monthlySalary || 1)) * 100);
+    const expenseRatio = monthlySalary > 0 ? Math.round((totalExp / monthlySalary) * 100) : 0;
+    const dtiRatio = monthlySalary > 0 ? Math.round((totalEmis / monthlySalary) * 100) : 0;
     const surplus = monthlySalary - (totalExp + totalEmis);
 
     const diagnostics: CategoryExpenseDiagnostic[] = budgetItems.map((b) => {
       const spent = b.actual;
       const limit = b.estimated;
       const variance = limit - spent;
-      const pctIncome = Math.round((spent / (monthlySalary || 1)) * 100);
-      const pctExp = Math.round((spent / (totalExp || 1)) * 100);
+      const pctIncome = monthlySalary > 0 ? Math.round((spent / monthlySalary) * 100) : 0;
+      const pctExp = totalExp > 0 ? Math.round((spent / totalExp) * 100) : 0;
       let status: any = "Healthy";
       let cutback = 0;
       let reason = "Spending is controlled within expected boundaries.";
@@ -196,12 +267,20 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
       });
     }
 
-    const score = Math.max(25, Math.min(95, Math.round(100 - expenseRatio * 0.4 - dtiRatio * 0.5 + (surplus > 0 ? 15 : -15))));
+    const score = monthlySalary > 0
+      ? Math.max(25, Math.min(95, Math.round(100 - expenseRatio * 0.4 - dtiRatio * 0.5 + (surplus > 0 ? 15 : -15))))
+      : 100;
+
     let rating: any = "Fair Control";
-    if (score >= 80) rating = "Excellent Financial Discipline";
+    if (monthlySalary === 0 && totalExp === 0) rating = "Fresh Start";
+    else if (score >= 80) rating = "Excellent Financial Discipline";
     else if (score >= 65) rating = "Fair Control";
     else if (score >= 45) rating = "High Expense Burden";
     else rating = "Critical Overhaul Needed";
+
+    const summaryText = diagnostics.length > 0 && totalCutbacks > 0
+      ? `Your monthly inflow is **${currency}${monthlySalary.toLocaleString()}** against total outflows of **${currency}${(totalExp + totalEmis).toLocaleString()}** (Expenses: ${currency}${totalExp.toLocaleString()}, Loan EMIs: ${currency}${totalEmis.toLocaleString()}). Your Expense-to-Income ratio is **${expenseRatio}%**, leaving **${currency}${surplus.toLocaleString()}** in net discretionary free cash flow.\n\nTargeting cutbacks in overspent categories can immediately recover **${currency}${totalCutbacks.toLocaleString()}/month**.`
+      : `Your monthly inflow is **${currency}${monthlySalary.toLocaleString()}** against total outflows of **${currency}${(totalExp + totalEmis).toLocaleString()}** (Expenses: ${currency}${totalExp.toLocaleString()}, Loan EMIs: ${currency}${totalEmis.toLocaleString()}). Your Expense-to-Income ratio is **${expenseRatio}%**, leaving **${currency}${surplus.toLocaleString()}** in net discretionary free cash flow.`;
 
     setAdvice({
       overallScore: score,
@@ -209,7 +288,7 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
       generatedAt: new Date().toISOString(),
       engineUsed: "FinVault Fiduciary Rule Engine (Offline/Real-Time)",
       currency,
-      summary: `Your monthly inflow is **${currency}${monthlySalary.toLocaleString()}** against total outflows of **${currency}${(totalExp + totalEmis).toLocaleString()}** (Expenses: ${currency}${totalExp.toLocaleString()}, Loan EMIs: ${currency}${totalEmis.toLocaleString()}). Your Expense-to-Income ratio is **${expenseRatio}%**, leaving **${currency}${surplus.toLocaleString()}** in net discretionary free cash flow.\n\nTargeting cutbacks in overspent categories like **Food & Dining** and **Shopping** can immediately recover **${currency}${totalCutbacks.toLocaleString()}/month**.`,
+      summary: summaryText,
       executiveDiagnosis: {
         monthlyIncome: monthlySalary,
         totalExpenses: totalExp,
@@ -232,7 +311,7 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
         strategicAdvice: totalEmis > 0
           ? `Your EMIs consume ${dtiRatio}% of your monthly income. Paying off loans early will free up ${currency}${totalEmis.toLocaleString()}/month.`
           : `You are 100% free of active bank loans! Maintain this agility.`,
-        payoffStrategy: totalCcDebt > 0 ? "Avalanche (High Interest First)" : "Snowball (Lowest Balance First)",
+        payoffStrategy: totalCcDebt > 0 ? "Avalanche (High Interest First)" : totalEmis > 0 ? "Snowball (Lowest Balance First)" : "Debt-Free / N/A",
         monthlyCashFlowFreeUpOpportunity: totalEmis,
       },
       actionPlan: [
@@ -264,11 +343,26 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
     });
   };
 
-  // Initial load
+  // Sync / fetch advice whenever relevant financial data or profile salary updates
+  const stateFingerprint = JSON.stringify({
+    salary: monthlySalary,
+    expCount: expenses.length,
+    expSum: expenses.reduce((s, e) => s + e.amount, 0),
+    incCount: incomes.length,
+    incSum: incomes.reduce((s, i) => s + i.amount, 0),
+    budgetCount: budgetItems.length,
+    budgetSum: budgetItems.reduce((s, b) => s + b.actual + b.estimated, 0),
+    loanCount: loans.length,
+    loanSum: loans.reduce((s, l) => s + l.outstandingBalance, 0),
+    cardCount: cards.length,
+    cardSum: cards.reduce((s, c) => s + c.currentBalance, 0),
+    currency,
+  });
+
   useEffect(() => {
     fetchAdvice();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [monthlySalary, expenses.length, budgetItems.length, loans.length]);
+  }, [stateFingerprint]);
 
   const handleFocusChange = (focus: "comprehensive" | "cutbacks" | "debt_relief" | "runway_booster") => {
     setSelectedFocus(focus);
@@ -589,95 +683,107 @@ export const PersonalizedExpenseAdvisor: React.FC<PersonalizedExpenseAdvisorProp
         </div>
 
         {/* Categories Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredCategories.map((item, idx) => {
-            const isOver = item.status === "Critical Overspend";
-            const isWarning = item.status === "Warning Near Cap";
-            const percentUsed = item.budgetLimit > 0 ? Math.round((item.actualSpent / item.budgetLimit) * 100) : 100;
+        {filteredCategories.length === 0 ? (
+          <div className="p-8 text-center bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2">
+              <Layers className="w-5 h-5" />
+            </div>
+            <h4 className="text-sm font-bold text-slate-800">No Category Diagnostics Recorded</h4>
+            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              Configure budget category estimates in Budget Planner or log daily expenses to see automated diagnostics, burn rates, and AI cutback suggestions.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredCategories.map((item, idx) => {
+              const isOver = item.status === "Critical Overspend";
+              const isWarning = item.status === "Warning Near Cap";
+              const percentUsed = item.budgetLimit > 0 ? Math.round((item.actualSpent / item.budgetLimit) * 100) : 100;
 
-            return (
-              <div
-                key={idx}
-                className={`p-5 rounded-2xl border transition-all ${
-                  isOver
-                    ? "bg-rose-50/40 border-rose-200"
-                    : isWarning
-                    ? "bg-amber-50/30 border-amber-200"
-                    : "bg-slate-50/50 border-slate-200/80"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-900 font-display">
-                      {item.category}
+              return (
+                <div
+                  key={idx}
+                  className={`p-5 rounded-2xl border transition-all ${
+                    isOver
+                      ? "bg-rose-50/40 border-rose-200"
+                      : isWarning
+                      ? "bg-amber-50/30 border-amber-200"
+                      : "bg-slate-50/50 border-slate-200/80"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-slate-900 font-display">
+                        {item.category}
+                      </span>
+                      {getStatusBadge(item.status)}
+                    </div>
+                    <span className="text-xs font-bold text-slate-500">
+                      {item.percentageOfIncome}% of income
                     </span>
-                    {getStatusBadge(item.status)}
                   </div>
-                  <span className="text-xs font-bold text-slate-500">
-                    {item.percentageOfIncome}% of income
-                  </span>
-                </div>
 
-                {/* Progress bar */}
-                <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden my-2.5">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isOver ? "bg-rose-500" : isWarning ? "bg-amber-500" : "bg-emerald-500"
-                    }`}
-                    style={{ width: `${Math.min(100, Math.max(3, percentUsed))}%` }}
-                  ></div>
-                </div>
+                  {/* Progress bar */}
+                  <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden my-2.5">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isOver ? "bg-rose-500" : isWarning ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(3, percentUsed))}%` }}
+                    ></div>
+                  </div>
 
-                {/* Metrics strip */}
-                <div className="flex items-center justify-between text-xs font-semibold mb-3">
-                  <span className="text-slate-700">
-                    Spent: <strong>{isVaultUnlocked ? formatCurrency(item.actualSpent, currency) : "••••"}</strong>
-                  </span>
-                  <span className="text-slate-500">
-                    Limit: {isVaultUnlocked ? formatCurrency(item.budgetLimit, currency) : "••••"}
-                  </span>
-                  <span className={item.variance >= 0 ? "text-emerald-600 font-bold" : "text-rose-600 font-bold"}>
-                    {item.variance >= 0
-                      ? `Surplus: +${formatCurrency(item.variance, currency)}`
-                      : `Over by: ${formatCurrency(Math.abs(item.variance), currency)}`}
-                  </span>
-                </div>
-
-                {/* AI Diagnostic text */}
-                <div className="p-3 bg-white rounded-xl border border-slate-100 text-xs text-slate-600 leading-relaxed mb-3">
-                  <p className="font-medium text-slate-800 mb-1">{item.diagnosticReason}</p>
-                  <p className="text-slate-600">{item.actionableRecommendation}</p>
-                </div>
-
-                {/* Cutback suggestion action button */}
-                <div className="flex items-center justify-between pt-1">
-                  {item.recommendedCutbackAmount > 0 ? (
-                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
-                      Cutback Target: -{formatCurrency(item.recommendedCutbackAmount, currency)}/mo
+                  {/* Metrics strip */}
+                  <div className="flex items-center justify-between text-xs font-semibold mb-3">
+                    <span className="text-slate-700">
+                      Spent: <strong>{isVaultUnlocked ? formatCurrency(item.actualSpent, currency) : "••••"}</strong>
                     </span>
-                  ) : (
-                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                      ✓ Optimum Discipline
+                    <span className="text-slate-500">
+                      Limit: {isVaultUnlocked ? formatCurrency(item.budgetLimit, currency) : "••••"}
                     </span>
-                  )}
+                    <span className={item.variance >= 0 ? "text-emerald-600 font-bold" : "text-rose-600 font-bold"}>
+                      {item.variance >= 0
+                        ? `Surplus: +${formatCurrency(item.variance, currency)}`
+                        : `Over by: ${formatCurrency(Math.abs(item.variance), currency)}`}
+                    </span>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenAiAdvisorDrawer?.(
-                        `How can I reduce my ${item.category} expenses? Currently I am spending ${currency}${item.actualSpent} against a budget of ${currency}${item.budgetLimit}. Give me 3 concrete daily changes.`
-                      )
-                    }
-                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Ask AI</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+                  {/* AI Diagnostic text */}
+                  <div className="p-3 bg-white rounded-xl border border-slate-100 text-xs text-slate-600 leading-relaxed mb-3">
+                    <p className="font-medium text-slate-800 mb-1">{item.diagnosticReason}</p>
+                    <p className="text-slate-600">{item.actionableRecommendation}</p>
+                  </div>
+
+                  {/* Cutback suggestion action button */}
+                  <div className="flex items-center justify-between pt-1">
+                    {item.recommendedCutbackAmount > 0 ? (
+                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                        Cutback Target: -{formatCurrency(item.recommendedCutbackAmount, currency)}/mo
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        ✓ Optimum Discipline
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenAiAdvisorDrawer?.(
+                          `How can I reduce my ${item.category} expenses? Currently I am spending ${currency}${item.actualSpent} against a budget of ${currency}${item.budgetLimit}. Give me 3 concrete daily changes.`
+                        )
+                      }
+                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Ask AI</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ========================================================= */}

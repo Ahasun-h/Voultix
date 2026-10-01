@@ -552,8 +552,7 @@ app.post("/api/personalized-expense-advice", async (req, res) => {
     const effectiveIncome = Math.max(
       Number(monthlySalary) || 0,
       Number(rawMonthlyIncome) || 0,
-      calculatedInflowFromList,
-      32300 // default reasonable baseline if zero provided
+      calculatedInflowFromList
     );
 
     // 2. Calculate Real Outflow / Expenses
@@ -567,8 +566,7 @@ app.post("/api/personalized-expense-advice", async (req, res) => {
     );
     const totalExpenses = Math.max(
       calculatedExpenseFromTransactions,
-      calculatedExpenseFromBudgets,
-      22300
+      calculatedExpenseFromBudgets
     );
 
     // 3. Calculate Loans, EMIs & Debt
@@ -586,36 +584,98 @@ app.post("/api/personalized-expense-advice", async (req, res) => {
       .filter((m: any) => m.status === "Active" || m.status === "Overdue" || m.status === "Partially Repaid")
       .reduce((sum: number, m: any) => sum + (Number(m.remainingBalance) || Number(m.amountLent) || 0), 0);
 
+    // Clean Slate Handler: When portfolio is completely cleared or fresh
+    if (
+      effectiveIncome === 0 &&
+      totalExpenses === 0 &&
+      (!budgetItems || budgetItems.length === 0) &&
+      (!expenses || expenses.length === 0) &&
+      activeLoans.length === 0 &&
+      totalCreditCardDebt === 0 &&
+      totalReceivables === 0
+    ) {
+      return res.json({
+        success: true,
+        data: {
+          overallScore: 100,
+          overallRating: "Fresh Start",
+          generatedAt: new Date().toISOString(),
+          engineUsed: "Voultix Live Fiduciary Engine",
+          currency,
+          summary: "Your financial portfolio has been cleared to a clean zero-balance state. Add your monthly income and record expenses or budget categories to receive live fiduciary guidance.",
+          executiveDiagnosis: {
+            monthlyIncome: 0,
+            totalExpenses: 0,
+            totalLoanEmis: 0,
+            expenseToIncomeRatio: 0,
+            debtToIncomeRatio: 0,
+            discretionaryFreeCashFlow: 0,
+            safeDailySpend: 0,
+            projectedMonthlySavings: 0,
+            projectedAnnualSavings: 0,
+          },
+          categoryDiagnostics: [],
+          spendingLeaks: [],
+          loanDebtImpact: {
+            totalMonthlyEmi: 0,
+            totalOutstandingDebt: 0,
+            emiToIncomePercentage: 0,
+            totalCreditCardDebt: 0,
+            debtBurdenLevel: "Minimal",
+            strategicAdvice: "You have zero active loan or revolving credit card liabilities. Maintain this agility as you add new records.",
+            payoffStrategy: "Debt-Free / N/A",
+            monthlyCashFlowFreeUpOpportunity: 0,
+          },
+          actionPlan: [
+            {
+              priority: 1,
+              action: "Add your monthly income streams or salary",
+              category: "Income",
+              impact: "Enables dynamic safe daily spend calculations",
+              potentialMonthlySavings: 0,
+              timeline: "Immediate",
+            },
+            {
+              priority: 2,
+              action: "Set up monthly category limits in Budget Planner",
+              category: "Budgeting",
+              impact: "Establishes baseline guardrails against overspending",
+              potentialMonthlySavings: 0,
+              timeline: "Next 3 Days",
+            },
+            {
+              priority: 3,
+              action: "Log transactions or scan receipts as you spend",
+              category: "Expenses",
+              impact: "Provides real-time velocity & cash-flow alerts",
+              potentialMonthlySavings: 0,
+              timeline: "Ongoing",
+            },
+          ],
+        },
+      });
+    }
+
     // 6. Ratios & Free Cash Flow
-    const expenseToIncomeRatio = Math.round((totalExpenses / effectiveIncome) * 100);
-    const debtToIncomeRatio = Math.round((totalMonthlyEmi / effectiveIncome) * 100);
+    const expenseToIncomeRatio = effectiveIncome > 0 ? Math.round((totalExpenses / effectiveIncome) * 100) : 0;
+    const debtToIncomeRatio = effectiveIncome > 0 ? Math.round((totalMonthlyEmi / effectiveIncome) * 100) : 0;
     const totalOutflow = totalExpenses + totalMonthlyEmi;
     const discretionaryFreeCashFlow = effectiveIncome - totalOutflow;
     const safeDailySpend = Math.max(0, Math.round(Math.max(0, discretionaryFreeCashFlow) / 30));
 
     // 7. Category-Wise Breakdown Preparation
-    const categoriesList = (budgetItems && budgetItems.length > 0)
-      ? budgetItems
-      : [
-          { category: "House Rent", estimated: 7500, actual: 7500 },
-          { category: "Electricity & Bills", estimated: 1400, actual: 1400 },
-          { category: "Groceries", estimated: 2500, actual: 2600 },
-          { category: "Food & Dining", estimated: 2500, actual: 3300 },
-          { category: "Travel", estimated: 3500, actual: 1600 },
-          { category: "Savings", estimated: 3000, actual: 3000 },
-          { category: "Investments", estimated: 7500, actual: 7500 },
-          { category: "Shopping", estimated: 2000, actual: 3500 },
-          { category: "Entertainment", estimated: 4000, actual: 4000 },
-        ];
+    const categoriesList = Array.isArray(budgetItems) ? budgetItems : [];
 
-    const categorySummaryString = categoriesList
-      .map(
-        (b: any) =>
-          `• ${b.category}: Limit ${currency}${b.estimated}, Spent ${currency}${b.actual}, Variance: ${currency}${b.estimated - b.actual} (${Math.round(
-            (b.actual / effectiveIncome) * 100
-          )}% of income)`
-      )
-      .join("\n");
+    const categorySummaryString = categoriesList.length > 0
+      ? categoriesList
+          .map(
+            (b: any) =>
+              `• ${b.category}: Limit ${currency}${b.estimated}, Spent ${currency}${b.actual}, Variance: ${currency}${b.estimated - b.actual} (${effectiveIncome > 0 ? Math.round(
+                (b.actual / effectiveIncome) * 100
+              ) : 0}% of income)`
+          )
+          .join("\n")
+      : "No budget categories configured yet.";
 
     const loansSummaryString = activeLoans.length > 0
       ? activeLoans
@@ -896,18 +956,6 @@ INSTRUCTIONS:
         });
       }
 
-      if (spendingLeaks.length === 0) {
-        spendingLeaks.push({
-          id: "leak-subscriptions",
-          title: "Recurring Digital Subscriptions Audit",
-          category: "Electricity & Bills",
-          description: "Unused streaming services, software trials, and gym memberships quietly drain recurring cash flow.",
-          estimatedMonthlyDrain: 850,
-          urgency: "medium",
-          fixAction: "Cancel unutilized monthly subscriptions to save an immediate ₹850/mo.",
-        });
-      }
-
       const overallScore = Math.max(
         20,
         Math.min(95, Math.round(100 - expenseToIncomeRatio * 0.4 - debtToIncomeRatio * 0.5 + (discretionaryFreeCashFlow > 0 ? 15 : -20)))
@@ -919,10 +967,14 @@ INSTRUCTIONS:
       else if (overallScore >= 45) overallRating = "High Expense Burden";
       else overallRating = "Critical Overhaul Needed";
 
+      const summaryText = categoryDiagnostics.length > 0 && totalCutbackOpportunity > 0
+        ? `Your monthly inflow is **${currency}${effectiveIncome.toLocaleString()}** against total outflows of **${currency}${totalOutflow.toLocaleString()}** (Expenses: ${currency}${totalExpenses.toLocaleString()}, Loan EMIs: ${currency}${totalMonthlyEmi.toLocaleString()}). Your Expense-to-Income ratio is **${expenseToIncomeRatio}%**, leaving **${currency}${discretionaryFreeCashFlow.toLocaleString()}** in net monthly discretionary surplus.\n\nBy executing targeted cutbacks in overspent categories, you can immediately unlock **${currency}${totalCutbackOpportunity.toLocaleString()}/month** in additional savings.`
+        : `Your monthly inflow is **${currency}${effectiveIncome.toLocaleString()}** against total outflows of **${currency}${totalOutflow.toLocaleString()}** (Expenses: ${currency}${totalExpenses.toLocaleString()}, Loan EMIs: ${currency}${totalMonthlyEmi.toLocaleString()}). Your Expense-to-Income ratio is **${expenseToIncomeRatio}%**, leaving **${currency}${discretionaryFreeCashFlow.toLocaleString()}** in net monthly discretionary surplus.`;
+
       generatedAdvice = {
         overallScore,
         overallRating,
-        summary: `Your monthly inflow is **${currency}${effectiveIncome.toLocaleString()}** against total outflows of **${currency}${totalOutflow.toLocaleString()}** (Expenses: ${currency}${totalExpenses.toLocaleString()}, Loan EMIs: ${currency}${totalMonthlyEmi.toLocaleString()}). Your Expense-to-Income ratio is **${expenseToIncomeRatio}%**, leaving **${currency}${discretionaryFreeCashFlow.toLocaleString()}** in net monthly discretionary surplus.\n\nBy executing targeted cutbacks in overspent categories like **Food & Dining** and **Shopping**, you can immediately unlock **${currency}${totalCutbackOpportunity.toLocaleString()}/month** in additional savings.`,
+        summary: summaryText,
         executiveDiagnosis: {
           monthlyIncome: effectiveIncome,
           totalExpenses,

@@ -40,6 +40,7 @@ import {
   MoneyLentRecord,
   RecurringTransactionRule,
 } from "../types";
+import { DEFAULT_INCOME_CATEGORIES } from "../data/initialData";
 import { formatCurrency } from "../utils/finance";
 import { FinancialHealthScore } from "./FinancialHealthScore";
 import {
@@ -113,7 +114,12 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
     patchForm: patchQuickForm,
     resetForm: resetQuickForm,
     derived: quickDerived,
-  } = useVerificationForm({ categories, bankAccounts: accounts, cards });
+  } = useVerificationForm({
+    categories,
+    incomeCategories: DEFAULT_INCOME_CATEGORIES,
+    bankAccounts: accounts,
+    cards,
+  });
 
   // Budget calculations
   const totalEstimated = budgetItems.reduce((acc, b) => acc + b.estimated, 0);
@@ -280,6 +286,7 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
             type="button"
             id="quick-add-expense-hero-btn"
             onClick={() => {
+              setActiveQuickType("expense");
               resetQuickForm({ transactionType: "expense" });
               setQuickFormError(null);
               setShowQuickAddModal(true);
@@ -294,6 +301,7 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
             type="button"
             id="quick-add-income-hero-btn"
             onClick={() => {
+              setActiveQuickType("expense");
               resetQuickForm({ transactionType: "income" });
               setQuickFormError(null);
               setShowQuickAddModal(true);

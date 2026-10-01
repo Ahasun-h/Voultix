@@ -33,7 +33,6 @@ import {
   Menu,
   X,
   Coins,
-  WifiOff,
   Database,
   Repeat,
 } from "lucide-react";
@@ -223,34 +222,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            {/* AI Financial Guide Trigger (Desktop xl only to avoid header crowding on Tab/Laptop) */}
-            {onOpenAiAdvisor && (
-              <button
-                type="button"
-                id="ai-guide-navbar-btn"
-                onClick={onOpenAiAdvisor}
-                className="hidden xl:flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/80 transition-all active:scale-95 shadow-2xs cursor-pointer shrink-0 min-h-[36px]"
-                title="Open AI Expense & Investment Advisor"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                <span>AI Guide</span>
-              </button>
-            )}
-
             {/* Vault Biometric Privacy Toggle Button */}
             <button
               type="button"
               id="vault-lock-toggle-btn"
               onClick={onToggleVaultLock}
-              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 border cursor-pointer min-h-[36px] shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 active:scale-95 border cursor-pointer min-h-[36px] shrink-0 shadow-xs ${
                 isVaultUnlocked
-                  ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-200"
-                  : "bg-slate-900 hover:bg-slate-800 text-white border-slate-800"
+                  ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 hover:border-emerald-300"
+                  : "bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-400/40 shadow-inner"
               }`}
               title={
                 isVaultUnlocked
-                  ? "Balances visible. Click to hide sensitive amounts."
-                  : "Balances hidden. Verify to show them again."
+                  ? "Balances visible. Click to mask all numbers with ••••."
+                  : "Balances masked. Click to authenticate and unmask numbers."
               }
             >
               {isVaultUnlocked ? (
@@ -262,44 +247,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <>
                   <Lock className="w-3.5 h-3.5 text-amber-400" />
                   <span className="hidden xl:inline">Locked</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping hidden sm:inline-block" />
                 </>
               )}
             </button>
-
-            {/* Offline & IndexedDB Storage Status Pill */}
-            {onOpenOfflineModal && (
-              <button
-                type="button"
-                id="navbar-offline-status-btn"
-                onClick={onOpenOfflineModal}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 border cursor-pointer min-h-[36px] shrink-0 ${
-                  isReadOnlyMode
-                    ? "bg-amber-100/90 hover:bg-amber-200/90 text-amber-800 border-amber-300"
-                    : "bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 border-slate-200"
-                }`}
-                title={
-                  isReadOnlyMode
-                    ? "Read-Only Offline Mode active. Local data powered by IndexedDB. Click for details."
-                    : "IndexedDB Local Cache Active & Synced. Click for details."
-                }
-              >
-                {isReadOnlyMode ? (
-                  <>
-                    <WifiOff className="w-3.5 h-3.5 text-amber-600 animate-pulse shrink-0" />
-                    <span className="hidden sm:inline font-bold">Offline</span>
-                    <span className="text-[10px] hidden md:inline px-1 py-0.2 rounded bg-amber-200/70 text-amber-900">
-                      Read-Only
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Database className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="hidden xl:inline">IndexedDB</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 hidden sm:inline-block"></span>
-                  </>
-                )}
-              </button>
-            )}
 
             {/* Real-time Push Notification Alerts Bell */}
             <button
@@ -524,18 +475,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               ) : (
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                  {onNavigateToAdmin && (
-                    <button
-                      type="button"
-                      id="navbar-admin-guest-btn"
-                      onClick={onNavigateToAdmin}
-                      className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-600 bg-slate-100/80 hover:bg-indigo-50 border border-slate-200/80 transition-all shrink-0"
-                      title="Open Admin Dashboard (/admin)"
-                    >
-                      <Shield className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>Admin</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     id="open-auth-modal-btn"

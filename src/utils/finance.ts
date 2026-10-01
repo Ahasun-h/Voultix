@@ -272,7 +272,7 @@ export interface SafeSpendResult {
   daysRemainingInMonth: number;
   daysInMonth: number;
   currentDay: number;
-  status: "Safe & On Track" | "Moderate Pace" | "Over Budget Alert";
+  status: "Safe & On Track" | "Moderate Pace" | "Over Budget Alert" | "No Active Inflow";
   statusColor: string;
   advice: string;
 }
@@ -291,11 +291,12 @@ export function calculateSafeToSpendDaily(
   const remainingDiscretionary = discretionaryBudget - discretionarySpent;
   const dailySafeAmount = remainingDiscretionary > 0 ? Math.round(remainingDiscretionary / daysRemaining) : 0;
 
-  let status: "Safe & On Track" | "Moderate Pace" | "Over Budget Alert" = "Safe & On Track";
+  let status: "Safe & On Track" | "Moderate Pace" | "Over Budget Alert" | "No Active Inflow" = "Safe & On Track";
   let statusColor = "emerald";
   let advice = "Your spending velocity is well within healthy bounds. Keep maintaining this pace!";
 
   if (totalIncome === 0) {
+    status = "No Active Inflow";
     statusColor = "slate";
     advice = "No active income recorded. Add your salary or income streams in the Income tab to calculate safe daily spend.";
   } else if (remainingDiscretionary <= 0) {
