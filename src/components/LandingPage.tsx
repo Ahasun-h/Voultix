@@ -446,11 +446,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
 
           {/* Dual Action Hero CTAs */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md sm:max-w-none mx-auto">
             <button
               type="button"
               onClick={onLaunchApp}
-              className="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl shadow-emerald-950/60 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl shadow-emerald-950/60 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
             >
               <span>Launch Live /app Platform</span>
               <ArrowRight className="w-4 h-4" />
@@ -458,9 +458,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <a
               href="#video-walkthrough"
-              className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 hover:text-white font-bold text-sm border border-slate-700 shadow-lg flex items-center gap-2.5 transition-all cursor-pointer"
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 hover:text-white font-bold text-sm border border-slate-700 shadow-lg flex items-center justify-center gap-2.5 transition-all cursor-pointer"
             >
-              <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+              <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                 <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
               </div>
               <span>Watch 4K Video Tour</span>
@@ -468,20 +468,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Quick Stats Banner */}
-          <div className="mt-12 pt-8 border-t border-slate-800/60 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-4xl mx-auto text-left">
-            <div className="p-3 bg-slate-900/60 rounded-2xl border border-slate-800/80">
+          <div className="mt-12 pt-8 border-t border-slate-800/60 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 max-w-4xl mx-auto text-left">
+            <div className="p-3.5 bg-slate-900/60 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition-colors">
               <div className="text-lg sm:text-xl font-black text-white font-mono">10+ Hubs</div>
               <div className="text-[11px] text-slate-400">Full Mobile App Suite</div>
             </div>
-            <div className="p-3 bg-slate-900/60 rounded-2xl border border-slate-800/80">
+            <div className="p-3.5 bg-slate-900/60 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition-colors">
               <div className="text-lg sm:text-xl font-black text-emerald-400 font-mono">&lt; 800ms</div>
               <div className="text-[11px] text-slate-400">Gemini Multimodal OCR</div>
             </div>
-            <div className="p-3 bg-slate-900/60 rounded-2xl border border-slate-800/80">
+            <div className="p-3.5 bg-slate-900/60 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition-colors">
               <div className="text-lg sm:text-xl font-black text-indigo-400 font-mono">Zero-Trust</div>
               <div className="text-[11px] text-slate-400">On-Device Face Vectors</div>
             </div>
-            <div className="p-3 bg-slate-900/60 rounded-2xl border border-slate-800/80">
+            <div className="p-3.5 bg-slate-900/60 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition-colors">
               <div className="text-lg sm:text-xl font-black text-amber-400 font-mono">50/30/20</div>
               <div className="text-[11px] text-slate-400">Automated Wealth Rule</div>
             </div>
@@ -1484,9 +1484,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Deep Side-by-Side Comparison Matrix */}
-          <div className="bg-slate-900/90 rounded-3xl border border-slate-800 overflow-hidden shadow-2xl max-w-5xl mx-auto">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+          <div className="bg-slate-900/90 rounded-2xl sm:rounded-3xl border border-slate-800 overflow-hidden shadow-2xl max-w-5xl mx-auto">
+            <div className="overflow-x-auto no-scrollbar">
+              <table className="w-full min-w-[620px] text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-950/90 border-b border-slate-800 text-slate-300">
                     <th className="p-4 sm:p-5 font-bold uppercase tracking-wider text-[11px] w-1/3">Platform Capability</th>
@@ -1654,6 +1654,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 </tbody>
               </table>
+            </div>
+            <div className="sm:hidden p-2 text-center text-[10px] font-mono text-slate-500 border-t border-slate-800 bg-slate-950/60">
+              👈 Swipe horizontally to view full comparison matrix 👉
             </div>
           </div>
 
