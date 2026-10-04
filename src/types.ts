@@ -271,7 +271,7 @@ export interface FinancialHealthMetrics {
   dailySafeToSpend?: number;
 }
 
-export type AuthProviderType = "email" | "google" | "apple" | "anonymous" | "demo";
+export type AuthProviderType = "email" | "google" | "apple" | "anonymous" | "demo" | "local";
 
 export interface PushNotificationPreferences {
   budgetAlerts: boolean;

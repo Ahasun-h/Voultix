@@ -107,7 +107,7 @@
   body {
     background-color: #f8fafc;
     color: #0f172a;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   /* Custom Slim Scrollbars */
@@ -125,6 +125,36 @@
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(100, 116, 139, 0.6);
   }
+}
+
+/* Pinned Showcase Card Deck Stack (cep5ilse inspired) */
+.showcase-stack[data-mode="pinned"] {
+  position: relative;
+  height: calc(var(--slot, 820px) * var(--count, 5));
+}
+
+.showcase-stack[data-mode="pinned"] .showcase-stage {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 80px;
+  height: var(--slot, 820px);
+  display: block;
+  clip-path: inset(0 -60px);
+}
+
+.showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0 auto;
+  transform-origin: top center;
+  transform: translate3d(0, var(--card-y, 1200px), 0) scale(var(--card-scale, 1));
+  filter: brightness(var(--card-brightness, 1));
+  will-change: transform, filter;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card:first-child {
+  --card-y: 42px;
 }
 
 /* Glassmorphism & Modern Card Utilities */
