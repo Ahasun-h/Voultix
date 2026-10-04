@@ -127,34 +127,59 @@
   }
 }
 
-/* Pinned Showcase Card Deck Stack (cep5ilse inspired) */
-.showcase-stack[data-mode="pinned"] {
-  position: relative;
-  height: calc(var(--slot, 820px) * var(--count, 5));
+/* Pinned Showcase Card Deck Stack (cep5ilse inspired) - Active on Laptop & Desktop (>= 1024px) */
+@media (min-width: 1024px) {
+  .showcase-stack[data-mode="pinned"] {
+    position: relative;
+    height: calc(var(--slot, 740px) * var(--count, 5));
+  }
+
+  .showcase-stack[data-mode="pinned"] .showcase-stage {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 76px;
+    height: var(--slot, 740px);
+    display: block;
+    clip-path: inset(0 -40px);
+  }
+
+  .showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card {
+    position: absolute;
+    inset: 0 0 auto;
+    margin: 0 auto;
+    transform-origin: top center;
+    transform: translate3d(0, var(--card-y, 1200px), 0) scale(var(--card-scale, 1));
+    filter: brightness(var(--card-brightness, 1));
+    will-change: transform, filter;
+    transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+
+  .showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card:first-child {
+    --card-y: 28px;
+  }
 }
 
-.showcase-stack[data-mode="pinned"] .showcase-stage {
-  position: -webkit-sticky;
-  position: sticky;
-  top: 80px;
-  height: var(--slot, 820px);
-  display: block;
-  clip-path: inset(0 -60px);
-}
+/* Tablet & Mobile Clean Unpinned Layout (< 1024px) */
+@media (max-width: 1023px) {
+  .showcase-stack {
+    position: relative !important;
+    height: auto !important;
+  }
 
-.showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card {
-  position: absolute;
-  inset: 0 0 auto;
-  margin: 0 auto;
-  transform-origin: top center;
-  transform: translate3d(0, var(--card-y, 1200px), 0) scale(var(--card-scale, 1));
-  filter: brightness(var(--card-brightness, 1));
-  will-change: transform, filter;
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
-}
+  .showcase-stack .showcase-stage {
+    position: relative !important;
+    top: auto !important;
+    height: auto !important;
+    display: block !important;
+    clip-path: none !important;
+  }
 
-.showcase-stack[data-mode="pinned"] .showcase-stage > .showcase-card:first-child {
-  --card-y: 42px;
+  .showcase-stack .showcase-stage > .showcase-card {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    filter: none !important;
+  }
 }
 
 /* Glassmorphism & Modern Card Utilities */
