@@ -23,6 +23,7 @@ import {
 import {
   ExpenseRecord,
   BudgetCategory,
+  BudgetItem,
   BankAccount,
   PaymentCard,
   TransactionType,
@@ -52,6 +53,12 @@ interface DailyExpensesLogProps {
   bankAccounts?: BankAccount[];
   cards?: PaymentCard[];
   userTier?: "free" | "pro";
+  budgetItems?: BudgetItem[];
+  onTransferCategoryFunds?: (
+    sourceCategory: BudgetCategory,
+    destCategory: BudgetCategory,
+    amount: number
+  ) => void;
 }
 
 export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
@@ -68,6 +75,8 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
   bankAccounts = [],
   cards = [],
   userTier = "free",
+  budgetItems = [],
+  onTransferCategoryFunds,
 }) => {
   // Navigation & View Mode: All Transactions, Expenses Only, or Incomes Only
   const [viewMode, setViewMode] = useState<"all" | "expenses" | "incomes">("all");
@@ -843,6 +852,8 @@ export const DailyExpensesLog: React.FC<DailyExpensesLogProps> = ({
                 confirmLabelExpense="Confirm & Record Expense"
                 confirmLabelIncome="Confirm & Record Income"
                 errorText={manualFormError}
+                budgetItems={budgetItems}
+                onTransferCategoryFunds={onTransferCategoryFunds}
               />
             )}
 

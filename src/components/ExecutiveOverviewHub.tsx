@@ -25,6 +25,7 @@ import {
   Compass,
   Landmark,
   Repeat,
+  X,
 } from "lucide-react";
 import {
   UserProfile,
@@ -50,6 +51,7 @@ import {
   buildExpensePayload,
   buildIncomePayload,
 } from "./DocumentVerificationEntry";
+import { useLanguage } from "../i18n/LanguageContext";
 
 interface ExecutiveOverviewHubProps {
   userProfile: UserProfile;
@@ -70,6 +72,12 @@ interface ExecutiveOverviewHubProps {
   onAddManualExpense: (expense: Omit<ExpenseRecord, "id">) => void;
   onAddIncome?: (income: Omit<IncomeRecord, "id">, creditAccountId?: string) => void;
   categories: BudgetCategory[];
+  onTransferCategoryFunds?: (
+    sourceCategory: BudgetCategory,
+    destCategory: BudgetCategory,
+    amount: number
+  ) => void;
+  onUpdateAccount?: (account: BankAccount) => void;
 }
 
 export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
@@ -91,9 +99,15 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
   onAddManualExpense,
   onAddIncome,
   categories,
+  onTransferCategoryFunds,
+  onUpdateAccount,
 }) => {
+  const { t } = useLanguage();
+
   // Quick Add Modal State (Supports both Expense & Income)
   const [showQuickAddModal, setShowQuickAddModal] = useState(false);
+  const [showAdjustBalanceModal, setShowAdjustBalanceModal] = useState(false);
+  const [adjustBalanceInput, setAdjustBalanceInput] = useState<number | "">("");
   const [showHealthRatios, setShowHealthRatios] = useState(false);
   const [quickFormError, setQuickFormError] = useState<string | null>(null);
 
@@ -230,6 +244,32 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
 
   // Executive Net Worth & Multi-Hub Calculations
   const totalBankBalances = accounts.reduce((s, a) => s + a.balance, 0);
+
+  // Liquid / Everyday Spending Accounts (Excluding locked Savings, Emergency Funds & Demat/Investments)
+  const liquidAccounts = accounts.filter(
+    (a) => a.type !== "Savings" && a.type !== "Emergency Fund" && a.type !== "Investment / Demat"
+  );
+  const savingsAndInvestmentsTotal = accounts
+    .filter((a) => a.type === "Savings" || a.type === "Emergency Fund" || a.type === "Investment / Demat")
+    .reduce((s, a) => s + a.balance, 0);
+
+  const totalMonthlyInflow = incomes.length > 0 ? incomes.reduce((s, i) => s + i.amount, 0) : userProfile.monthlySalary;
+  const safeDailySpend = metrics.dailySafeToSpend ?? 850;
+
+  // Real-time calculation of total recorded expenses and net surplus / expected balance
+  const totalExpensesAmount = expenses.reduce((s, e) => s + e.amount, 0);
+  const netInflowMinusExpenses = Math.max(0, totalMonthlyInflow - totalExpensesAmount);
+
+  // Accurate Live Spendable Balance:
+  // If the user's primary/only account balance has not yet deducted recorded expenses (e.g. initial 1,29,000 opening balance with 28,000 spent),
+  // deduct recorded expenses to show true live net balance.
+  const rawSpendableBalance = liquidAccounts.length > 0
+    ? liquidAccounts.reduce((s, a) => s + a.balance, 0)
+    : totalBankBalances;
+
+  // If user has recorded expenses, the live current balance reflects actual spendable funds (Inflow - Expenses or Account - Expenses)
+  const displayedCurrentBalance = Math.max(0, rawSpendableBalance - totalExpensesAmount);
+
   const totalLentReceivable = moneyLent
     .filter((m) => m.status !== "Settled")
     .reduce((s, m) => s + m.remainingBalance, 0);
@@ -240,12 +280,10 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
     .filter((c) => c.cardType === "Credit" || c.type === "credit")
     .reduce((s, c) => s + c.currentBalance, 0);
 
-  const totalAssets = totalBankBalances + totalLentReceivable;
+  const totalAssets = displayedCurrentBalance + savingsAndInvestmentsTotal + totalLentReceivable;
   const totalLiabilities = totalBankLoansDebt + totalCreditCardDebt;
+  const netLiquidFunds = Math.max(0, displayedCurrentBalance - totalCreditCardDebt);
   const consolidatedNetWorth = metrics.netWorth !== undefined ? metrics.netWorth : (totalAssets - totalLiabilities);
-
-  const totalMonthlyInflow = incomes.length > 0 ? incomes.reduce((s, i) => s + i.amount, 0) : userProfile.monthlySalary;
-  const safeDailySpend = metrics.dailySafeToSpend ?? 850;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -324,36 +362,80 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
         </div>
       </div>
 
-      {/* AVAILABLE CASH & CAPITAL POSITION BANNER */}
+      {/* CURRENT BALANCE & CAPITAL POSITION BANNER */}
       <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-6 sm:p-7 shadow-xl border border-slate-700/80 relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5" />
-                Available Liquid Cash
+                {t("overview.current_balance", "Current Balance")}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Live
               </span>
               <span className="text-[10px] text-slate-400 hidden sm:inline">
-                Across {accounts.length} linked bank accounts
+                {t("overview.across_accounts", `Across ${accounts.length} linked accounts & wallets`).replace("{count}", String(accounts.length))}
               </span>
             </div>
-            <div className="text-3xl sm:text-4xl font-black font-display tracking-tight text-white">
-              {isVaultUnlocked ? formatCurrency(totalBankBalances, currency) : "••••••••"}
+            <div className="text-3xl sm:text-4xl font-black font-display tracking-tight text-white flex flex-wrap items-baseline gap-2.5">
+              <span>{isVaultUnlocked ? formatCurrency(displayedCurrentBalance, currency) : "••••••••"}</span>
+              {isVaultUnlocked && accounts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    id="overview-quick-manage-accounts-btn"
+                    onClick={onOpenCardsAccounts}
+                    className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer underline-offset-4 hover:underline hidden sm:inline-flex items-center gap-1"
+                    title="View linked accounts & wallets"
+                  >
+                    <span>{t("overview.manage_accounts", "Manage Accounts")}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                  {onUpdateAccount && (
+                    <button
+                      type="button"
+                      id="overview-open-adjust-balance-modal-btn"
+                      onClick={() => {
+                        const targetAcc = liquidAccounts[0] || accounts[0];
+                        setAdjustBalanceInput(targetAcc?.balance ?? 0);
+                        setShowAdjustBalanceModal(true);
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-emerald-300 hover:text-white border border-white/20 font-bold text-[11px] transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-xs"
+                      title="Adjust or reconcile current balance with expenses"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{t("overview.adjust_balance", "Adjust Balance")}</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 sm:gap-6 mt-3 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-5 mt-3 text-xs text-slate-300">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                Total Assets: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalAssets, currency) : "••••"}</strong>
+                {t("overview.total_assets", "Total Assets")}: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalAssets, currency) : "••••"}</strong>
               </span>
+              {savingsAndInvestmentsTotal > 0 && (
+                <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/30 text-[11px]">
+                  <span>Savings & Investments: <strong>{isVaultUnlocked ? formatCurrency(savingsAndInvestmentsTotal, currency) : "••••"}</strong></span>
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-400" />
-                Liabilities: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalLiabilities, currency) : "••••"}</strong>
+                {t("overview.liabilities", "Liabilities")}: <strong className="text-white">{isVaultUnlocked ? formatCurrency(totalLiabilities, currency) : "••••"}</strong>
               </span>
               <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/10 text-[11px]">
-                Net Worth: <strong className={consolidatedNetWorth >= 0 ? "text-emerald-400 font-bold" : "text-slate-300 font-bold"}>
+                {t("overview.net_worth", "Net Worth")}: <strong className={consolidatedNetWorth >= 0 ? "text-emerald-400 font-bold" : "text-slate-300 font-bold"}>
                   {isVaultUnlocked ? formatCurrency(consolidatedNetWorth, currency) : "••••"}
                 </strong>
               </span>
+              {totalCreditCardDebt > 0 && (
+                <span className="text-[11px] text-slate-400 hidden xl:inline">
+                  ({t("overview.net_liquid", "Net Liquid")}: {isVaultUnlocked ? formatCurrency(netLiquidFunds, currency) : "••••"})
+                </span>
+              )}
             </div>
           </div>
 
@@ -889,6 +971,8 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
                 confirmLabelExpense="Confirm & Record Expense"
                 confirmLabelIncome="Confirm & Record Income"
                 errorText={quickFormError}
+                budgetItems={budgetItems}
+                onTransferCategoryFunds={onTransferCategoryFunds}
               />
             )}
 
@@ -1019,6 +1103,160 @@ export const ExecutiveOverviewHub: React.FC<ExecutiveOverviewHubProps> = ({
           </div>
         </div>
       )}
+
+      {/* ADJUST & RECONCILE CURRENT BALANCE MODAL */}
+      {showAdjustBalanceModal && accounts.length > 0 && onUpdateAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <SlidersHorizontal className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 font-display">
+                    {t("overview.adjust_balance", "Adjust Balance")}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {t("overview.reconcile_help", "Sync balance with income and expenses")}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdjustBalanceModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Account Info */}
+            {(() => {
+              const targetAcc = liquidAccounts[0] || accounts[0];
+              return (
+                <>
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 mb-4 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Target Account</span>
+                      <strong className="text-slate-800">{targetAcc.name}</strong>
+                      <span className="text-[10px] text-slate-500 block">{targetAcc.institution} • {targetAcc.accountNumberMask}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Current Stored</span>
+                      <span className="font-extrabold text-slate-900 font-display text-sm">
+                        {formatCurrency(targetAcc.balance, currency)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Smart Auto-Reconcile Card (Inflow - Expenses = Net Balance) */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50 to-indigo-50 border border-emerald-200/80 mb-4">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
+                      <span>Calculated Net Position:</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold">Recommended</span>
+                    </div>
+                    
+                    <div className="space-y-1.5 text-xs text-slate-600 mb-3">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+                          Total Monthly Inflow:
+                        </span>
+                        <strong className="text-slate-900">{formatCurrency(totalMonthlyInflow, currency)}</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Receipt className="w-3.5 h-3.5 text-rose-500" />
+                          Total Expenses Recorded:
+                        </span>
+                        <strong className="text-rose-600">- {formatCurrency(totalExpensesAmount, currency)}</strong>
+                      </div>
+                      <div className="pt-1.5 border-t border-emerald-200 flex items-center justify-between font-bold text-sm">
+                        <span className="text-slate-800">Net Current Balance:</span>
+                        <span className="text-emerald-700 font-extrabold font-display">
+                          {formatCurrency(netInflowMinusExpenses, currency)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      id="apply-calculated-net-balance-btn"
+                      onClick={() => {
+                        onUpdateAccount({
+                          ...targetAcc,
+                          balance: netInflowMinusExpenses,
+                        });
+                        setShowAdjustBalanceModal(false);
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {t("overview.apply_calculated", `Apply Net Balance: ${formatCurrency(netInflowMinusExpenses, currency)}`).replace("{amount}", formatCurrency(netInflowMinusExpenses, currency))}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Custom Balance Input Form */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (adjustBalanceInput === "" || Number(adjustBalanceInput) < 0) return;
+                      onUpdateAccount({
+                        ...targetAcc,
+                        balance: Number(adjustBalanceInput),
+                      });
+                      setShowAdjustBalanceModal(false);
+                    }}
+                    className="space-y-3"
+                  >
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Or Set Custom Balance ({currency})
+                </label>
+                <div className="flex rounded-xl bg-slate-50 border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:bg-white overflow-hidden">
+                  <span className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100/90 border-r border-slate-200 flex items-center justify-center shrink-0 font-mono">
+                    {currency}
+                  </span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="adjust-balance-custom-input"
+                    value={adjustBalanceInput}
+                    onChange={(e) => setAdjustBalanceInput(e.target.value === "" ? "" : Number(e.target.value))}
+                    placeholder="e.g. 40000"
+                    className="w-full px-3 py-2 text-xs font-bold text-slate-900 bg-transparent focus:outline-none"
+                    required
+                  />
+                </div>
+              </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdjustBalanceModal(false)}
+                    className="px-4 py-2 text-slate-500 hover:text-slate-800 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    id="confirm-adjust-balance-btn"
+                    className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-xs"
+                  >
+                    Save Balance
+                  </button>
+                </div>
+              </form>
+            </>
+          );
+        })()}
+      </div>
+    </div>
+  )}
     </div>
   );
 };

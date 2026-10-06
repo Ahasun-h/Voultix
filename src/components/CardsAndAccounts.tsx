@@ -24,6 +24,7 @@ interface CardsAndAccountsProps {
   onDeleteCard: (id: string) => void;
   onAddAccount: (account: Omit<BankAccount, "id">) => void;
   onDeleteAccount: (id: string) => void;
+  onUpdateAccount?: (account: BankAccount) => void;
 }
 
 export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
@@ -35,10 +36,13 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
   onDeleteCard,
   onAddAccount,
   onDeleteAccount,
+  onUpdateAccount,
 }) => {
   // Modal states
   const [showAddCardModal, setShowAddCardModal] = useState(false);
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<BankAccount | null>(null);
+  const [editAccBalance, setEditAccBalance] = useState<number>(0);
 
   // New Card State
   const [cardName, setCardName] = useState("");
@@ -188,11 +192,11 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
         {/* 4 Financial Asset Pillars */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 text-xs">
           <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
-            <span className="text-slate-400 font-medium">Total Bank Balances</span>
+            <span className="text-slate-400 font-medium">Total Current Balance</span>
             <p className="text-lg font-bold font-display text-white mt-1">
               {isVaultUnlocked ? formatCurrency(totalAccountBalances, currency) : "••••"}
             </p>
-            <span className="text-[10px] text-emerald-400 mt-1 block">Across {accounts.length} accounts</span>
+            <span className="text-[10px] text-emerald-400 mt-1 block">Across {accounts.length} accounts & wallets</span>
           </div>
 
           <div className="bg-white/5 p-3.5 rounded-xl border border-white/10">
@@ -384,13 +388,25 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                   >
                     {acc.type}
                   </span>
-                  <button
-                    onClick={() => onDeleteAccount(acc.id)}
-                    className="text-slate-400 hover:text-rose-600 p-1"
-                    title="Remove account"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setEditingAccount(acc);
+                        setEditAccBalance(acc.balance);
+                      }}
+                      className="text-slate-400 hover:text-teal-600 p-1 transition-colors cursor-pointer"
+                      title="Edit account balance"
+                    >
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onDeleteAccount(acc.id)}
+                      className="text-slate-400 hover:text-rose-600 p-1 transition-colors cursor-pointer"
+                      title="Remove account"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
                 <h4 className="font-bold text-xs text-slate-900">{acc.name}</h4>
                 <p className="text-[11px] text-slate-500">{acc.institution}</p>
@@ -677,6 +693,60 @@ export const CardsAndAccounts: React.FC<CardsAndAccountsProps> = ({
                 className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
               >
                 Save Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Account Balance Modal */}
+      {editingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-5 sm:p-6 shadow-xl border border-slate-200">
+            <h3 className="text-base font-bold text-slate-900 mb-1 font-display">Edit Account Balance</h3>
+            <p className="text-[11px] text-slate-500 mb-4">
+              Reconcile or update the current active balance for <span className="font-semibold text-slate-800">{editingAccount.name}</span>.
+            </p>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600 block mb-1">
+                  Active Balance ({currency})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editAccBalance}
+                  onChange={(e) => setEditAccBalance(Number(e.target.value))}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 font-bold text-base text-slate-900"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                type="button"
+                onClick={() => setEditingAccount(null)}
+                className="px-3.5 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onUpdateAccount && editingAccount) {
+                    onUpdateAccount({
+                      ...editingAccount,
+                      balance: editAccBalance,
+                    });
+                  }
+                  setEditingAccount(null);
+                }}
+                className="px-4 py-1.5 bg-teal-600 text-white rounded-lg text-xs font-semibold hover:bg-teal-700 active:scale-95 transition-all cursor-pointer"
+              >
+                Update Balance
               </button>
             </div>
           </div>

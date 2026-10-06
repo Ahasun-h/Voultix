@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import {
   BudgetCategory,
+  BudgetItem,
   ExpenseRecord,
   IncomeRecord,
   IncomeCategory,
@@ -50,6 +51,12 @@ interface ReceiptScannerOCRProps {
   incomeCategories?: IncomeCategory[];
   bankAccounts?: BankAccount[];
   cards?: PaymentCard[];
+  budgetItems?: BudgetItem[];
+  onTransferCategoryFunds?: (
+    sourceCategory: BudgetCategory,
+    destCategory: BudgetCategory,
+    amount: number
+  ) => void;
 }
 
 const DRAFTS_STORAGE_KEY = "voultix_ocr_drafts";
@@ -62,6 +69,8 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
   incomeCategories = DEFAULT_INCOME_CATEGORIES,
   bankAccounts = [],
   cards = [],
+  budgetItems = [],
+  onTransferCategoryFunds,
 }) => {
   // Navigation between Active Scanner Workspace and Saved Drafts Shelf
   const [activeTab, setActiveTab] = useState<"scan" | "drafts">("scan");
@@ -999,6 +1008,8 @@ export const ReceiptScannerOCR: React.FC<ReceiptScannerOCRProps> = ({
               onConfirm={handleConfirmAndAdd}
               onSaveDraft={handleSaveAsDraft}
               showStatusBadge={ocrSuccess}
+              budgetItems={budgetItems}
+              onTransferCategoryFunds={onTransferCategoryFunds}
               headerExtra={
                 selectedImage && !isProcessing ? (
                   <button
