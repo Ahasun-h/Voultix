@@ -299,6 +299,7 @@ export interface UserProfile {
   avatarUrl: string;
   currency: string;
   currencyConfigured?: boolean;
+  language?: string;
   biometricRegistered: boolean;
   faceLoginEnrolled?: boolean;
   pin: string;

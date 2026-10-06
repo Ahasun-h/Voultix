@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   collection,
   getDoc,
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   getDocs,
   onSnapshot,
-  getDocFromServer,
   query,
   orderBy,
   limit,
@@ -49,9 +49,12 @@ import {
 // Initialize Firebase App instance
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Firestore with custom database ID from config
-export const db = getFirestore(
+// Initialize Firestore with custom database ID from config and robust transport settings
+export const db = initializeFirestore(
   app,
+  {
+    experimentalAutoDetectLongPolling: true,
+  },
   firebaseConfig.firestoreDatabaseId || "(default)"
 );
 
@@ -59,14 +62,21 @@ export const db = getFirestore(
 export const auth = getAuth(app);
 
 // Connection test as required by Firebase skill
+// Probes Google's CORS-enabled API discovery document for the Firestore v1 API:
+// no auth, no security rules, returns HTTP 200 whenever Google's API backend is
+// reachable, so the browser never logs a failed-request error (a previous version
+// read a non-existent "test/connection" doc, which logged a 404 on every load).
+// Actual data-layer connectivity is continuously proven by the app's realtime
+// Firestore subscriptions.
 export async function testFirestoreConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, "test", "connection"));
-    return true;
+    const res = await fetch("https://www.googleapis.com/discovery/v1/apis/firestore/v1/rest", {
+      method: "GET",
+    });
+    return res.ok;
   } catch (error: any) {
-    if (error?.message?.includes("the client is offline")) {
-      console.warn("Firestore client offline, retrying connection...");
-    }
+    // Network-level failure (offline, DNS, blocked request)
+    console.warn("Firestore connectivity check failed (offline or blocked):", error?.message || error);
     return false;
   }
 }

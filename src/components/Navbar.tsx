@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { UserProfile, BudgetAlert } from "../types";
 import { formatCurrency } from "../utils/finance";
+import { useLanguage } from "../i18n/LanguageContext";
 
 interface NavbarProps {
   userProfile: UserProfile;
@@ -46,6 +47,7 @@ interface NavbarProps {
   currency: string;
   onChangeCurrency: (c: string) => void;
   onOpenCurrencyModal?: () => void;
+  onOpenLanguageModal?: () => void;
   onOpenAiAdvisor?: () => void;
   onNavigateToAdmin?: () => void;
   onNavigateToLanding?: () => void;
@@ -78,6 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currency,
   onChangeCurrency,
   onOpenCurrencyModal,
+  onOpenLanguageModal,
   onOpenAiAdvisor,
   onNavigateToAdmin,
   onNavigateToLanding,
@@ -118,22 +121,23 @@ export const Navbar: React.FC<NavbarProps> = ({
   const unreadAlertsCount = alerts.filter((a) => !a.read).length;
   const isPro = userProfile.subscriptionTier === "pro";
   const isLoggedIn = !!currentUser && !currentUser.isAnonymous;
+  const { t, currentLanguage } = useLanguage();
 
   const primaryTabs = [
-    { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-    { id: "daily_expenses", label: "Daily Activity", icon: Receipt },
-    { id: "budget_planner", label: "Budget Planner", icon: Wallet },
-    { id: "accounts", label: "Accounts & Cards", icon: Landmark },
-    { id: "ocr_scanner", label: "Scan Receipt", icon: Camera },
+    { id: "overview", label: t("nav.overview", "Dashboard"), icon: LayoutDashboard },
+    { id: "daily_expenses", label: t("nav.daily_expenses", "Daily Activity"), icon: Receipt },
+    { id: "budget_planner", label: t("nav.budget_planner", "Budget Planner"), icon: Wallet },
+    { id: "accounts", label: t("nav.accounts", "Accounts & Cards"), icon: Landmark },
+    { id: "ocr_scanner", label: t("nav.ocr_scanner", "Scan Receipt"), icon: Camera },
   ];
 
   const secondaryTabs = [
-    { id: "recurring", label: "Recurring Rules", icon: Repeat, desc: "Automated monthly & weekly rules" },
-    { id: "income", label: "Income Hub", icon: TrendingUp, desc: "Salary & recurring inflows" },
-    { id: "loans", label: "Loans & Money Lent", icon: HandCoins, desc: "Borrowing, EMI & money lent" },
-    { id: "analytics", label: "Analytics & Trends", icon: PieChart, desc: "Visual breakdowns & cash flow" },
-    { id: "ai_guide", label: "AI Spending Guide", icon: Compass, desc: "Smart saving & advice" },
-    { id: "investment", label: "Investment Advisor", icon: Sparkles, desc: "Portfolio & growth" },
+    { id: "recurring", label: t("nav.recurring", "Recurring Rules"), icon: Repeat, desc: "Automated monthly & weekly rules" },
+    { id: "income", label: t("action.record_income", "Income Hub"), icon: TrendingUp, desc: "Salary & recurring inflows" },
+    { id: "loans", label: t("nav.loans", "Loans & Money Lent"), icon: HandCoins, desc: "Borrowing, EMI & money lent" },
+    { id: "analytics", label: t("nav.analytics", "Analytics & Trends"), icon: PieChart, desc: "Visual breakdowns & cash flow" },
+    { id: "ai_guide", label: t("nav.ask_ai", "AI Spending Guide"), icon: Compass, desc: "Smart saving & advice" },
+    { id: "investment", label: t("nav.investments", "Investment Advisor"), icon: Sparkles, desc: "Portfolio & growth" },
   ];
 
   const isSecondaryActive = secondaryTabs.some((t) => t.id === activeTab);
@@ -218,7 +222,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title="Change Active Currency"
               >
                 <span className="text-emerald-700 font-extrabold font-display">{currency}</span>
-                <span className="hidden xl:inline font-semibold">Currency</span>
+                <span className="hidden xl:inline font-semibold">{t("nav.currency", "Currency")}</span>
+              </button>
+            )}
+
+            {/* Language Selector Pill */}
+            {onOpenLanguageModal && (
+              <button
+                type="button"
+                id="language-pill-btn"
+                onClick={onOpenLanguageModal}
+                className="flex items-center gap-1.5 text-xs font-bold bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200 text-slate-800 rounded-xl px-2 py-1.5 sm:px-2.5 transition-all active:scale-95 cursor-pointer shrink-0 min-h-[36px]"
+                title="Change Interface Language"
+              >
+                <Globe className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="font-extrabold font-display">{currentLanguage.flag}</span>
+                <span className="hidden xl:inline font-semibold">{currentLanguage.nativeName}</span>
               </button>
             )}
 
@@ -379,10 +398,32 @@ export const Navbar: React.FC<NavbarProps> = ({
                             setShowUserDropdown(false);
                             onOpenPushNotifications();
                           }}
-                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer"
                         >
                           <BellRing className="w-4 h-4 text-emerald-600" />
                           <span>Notification Settings</span>
+                        </button>
+                      )}
+
+                      {/* Language Selection Option */}
+                      {onOpenLanguageModal && (
+                        <button
+                          type="button"
+                          id="navbar-dropdown-language-btn"
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            onOpenLanguageModal();
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Globe className="w-4 h-4 text-indigo-600" />
+                            <span className="font-semibold">{t("nav.language", "Language")}</span>
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg flex items-center gap-1">
+                            <span>{currentLanguage.flag}</span>
+                            <span>{currentLanguage.nativeName}</span>
+                          </span>
                         </button>
                       )}
 

@@ -8,7 +8,8 @@
       "Bash(curl:*)",
       "Bash(netstat:*)",
       "Bash(taskkill:*)",
-      "Bash(head:*)"
+      "Bash(head:*)",
+      "WebSearch"
     ]
   }
 }

@@ -21,6 +21,7 @@ export const INITIAL_USER_PROFILE: UserProfile = {
   avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
   currency: "₹",
   currencyConfigured: false,
+  language: "en",
   biometricRegistered: true,
   faceLoginEnrolled: true,
   pin: "1234",

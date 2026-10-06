@@ -11,17 +11,23 @@ import {
   Check,
   AlertTriangle,
   FolderOpen,
+  ArrowRightLeft,
+  Sparkles,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   BankAccount,
   BudgetCategory,
+  BudgetItem,
   ExpenseRecord,
   IncomeCategory,
   IncomeRecord,
   PaymentCard,
 } from "../types";
 import { DEFAULT_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from "../data/initialData";
-import { formatCurrency } from "../utils/finance";
+import { formatCurrency, recommendBestCategoryToTakeFrom } from "../utils/finance";
 
 /**
  * Shared form state for the "Document Verification & Entry" section.
@@ -126,9 +132,14 @@ export function useVerificationForm(options?: {
     initialType = "expense",
   } = options || {};
 
-  const [form, setForm] = useState<VerificationFormState>(() =>
-    createEmptyVerificationForm(initialType)
-  );
+  const [form, setForm] = useState<VerificationFormState>(() => {
+    const base = createEmptyVerificationForm(initialType);
+    if (bankAccounts.length > 0) {
+      base.paymentAccountId = bankAccounts[0].id;
+      base.depositAccountId = bankAccounts[0].id;
+    }
+    return base;
+  });
 
   const patchForm = React.useCallback((patch: Partial<VerificationFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -136,15 +147,23 @@ export function useVerificationForm(options?: {
 
   const resetForm = React.useCallback(
     (overrides?: Partial<VerificationFormState>) => {
-      setForm({ ...createEmptyVerificationForm(initialType), ...overrides });
+      const base = createEmptyVerificationForm(initialType);
+      if (bankAccounts.length > 0) {
+        base.paymentAccountId = bankAccounts[0].id;
+        base.depositAccountId = bankAccounts[0].id;
+      }
+      setForm({ ...base, ...overrides });
     },
-    [initialType]
+    [initialType, bankAccounts]
   );
 
-  // Fix a stale expense payment source ("" = Cash is a valid choice)
+  // Keep payment account valid; default to first bank account when accounts exist
   useEffect(() => {
-    if (!form.paymentAccountId || bankAccounts.some((a) => a.id === form.paymentAccountId)) return;
-    setForm((prev) => ({ ...prev, paymentAccountId: bankAccounts[0]?.id || "" }));
+    if (bankAccounts.length > 0) {
+      if (!form.paymentAccountId || !bankAccounts.some((a) => a.id === form.paymentAccountId)) {
+        setForm((prev) => ({ ...prev, paymentAccountId: bankAccounts[0].id }));
+      }
+    }
   }, [form.paymentAccountId, bankAccounts]);
 
   // Keep the income deposit target valid; default to first account, else first card
@@ -248,6 +267,12 @@ interface DocumentVerificationEntryProps {
   headerExtra?: React.ReactNode;
   errorText?: string | null;
   notesPlaceholder?: string;
+  budgetItems?: BudgetItem[];
+  onTransferCategoryFunds?: (
+    sourceCategory: BudgetCategory,
+    destCategory: BudgetCategory,
+    amount: number
+  ) => void;
 }
 
 export const DocumentVerificationEntry: React.FC<DocumentVerificationEntryProps> = ({
@@ -268,6 +293,8 @@ export const DocumentVerificationEntry: React.FC<DocumentVerificationEntryProps>
   headerExtra,
   errorText,
   notesPlaceholder = "Optional note for this record",
+  budgetItems = [],
+  onTransferCategoryFunds,
 }) => {
   const {
     transactionType,
@@ -291,6 +318,76 @@ export const DocumentVerificationEntry: React.FC<DocumentVerificationEntryProps>
   );
   const { selectedPaymentAccount, insufficientFunds, depositTargetAccount, depositTargetCard, resolvedIncomeCategory } =
     derived;
+
+  // Budget tracking & category rebalance state
+  const [rebalanceSource, setRebalanceSource] = useState<BudgetCategory | "">("");
+  const [rebalanceAmount, setRebalanceAmount] = useState<number>(0);
+  const [rebalanceFeedback, setRebalanceFeedback] = useState<string | null>(null);
+  const [isRebalanceExpanded, setIsRebalanceExpanded] = useState<boolean>(true);
+
+  // Current category budget tracking
+  const currentBudgetItem = useMemo(() => {
+    if (transactionType !== "expense" || !budgetItems || budgetItems.length === 0) return null;
+    return budgetItems.find((b) => b.category === category) || null;
+  }, [transactionType, budgetItems, category]);
+
+  const budgetLimit = currentBudgetItem?.estimated || 0;
+  const spentSoFar = currentBudgetItem?.actual || 0;
+  const remainingBudget = Math.max(0, budgetLimit - spentSoFar);
+  const projectedSpent = spentSoFar + totalAmount;
+  const isOverBudget =
+    transactionType === "expense" &&
+    totalAmount > 0 &&
+    currentBudgetItem !== null &&
+    projectedSpent > budgetLimit;
+  const deficitAmount = isOverBudget ? projectedSpent - budgetLimit : 0;
+
+  // Other categories with available surplus (> 0)
+  const surplusCategories = useMemo(() => {
+    if (!budgetItems) return [];
+    return budgetItems
+      .filter((b) => b.category !== category && b.estimated > b.actual)
+      .map((b) => ({
+        category: b.category,
+        surplus: b.estimated - b.actual,
+        estimated: b.estimated,
+        actual: b.actual,
+      }))
+      .sort((a, b) => b.surplus - a.surplus);
+  }, [budgetItems, category]);
+
+  // AI recommendation for best category to reallocate from
+  const aiRecommendation = useMemo(() => {
+    if (!isOverBudget || !budgetItems || budgetItems.length === 0) return null;
+    return recommendBestCategoryToTakeFrom(
+      budgetItems,
+      deficitAmount,
+      category as BudgetCategory
+    );
+  }, [isOverBudget, budgetItems, deficitAmount, category]);
+
+  // Auto-sync rebalance form when deficit or category changes
+  useEffect(() => {
+    if (isOverBudget && deficitAmount > 0) {
+      const best = aiRecommendation?.bestCategory || surplusCategories[0]?.category || "";
+      setRebalanceSource(best);
+      setRebalanceAmount(deficitAmount);
+    }
+  }, [isOverBudget, deficitAmount, aiRecommendation?.bestCategory, surplusCategories]);
+
+  const handleExecuteRebalance = (source: BudgetCategory, amount: number) => {
+    if (!onTransferCategoryFunds) return;
+    if (!source || source === category) return;
+    if (amount <= 0) return;
+
+    onTransferCategoryFunds(source, category as BudgetCategory, amount);
+    setRebalanceFeedback(
+      `Transferred ${formatCurrency(amount, currency)} from ${source} to ${category}! Budget increased.`
+    );
+    setTimeout(() => {
+      setRebalanceFeedback(null);
+    }, 4500);
+  };
 
   // Keep the expense category valid when the (dynamic) category list changes
   useEffect(() => {
@@ -515,6 +612,28 @@ export const DocumentVerificationEntry: React.FC<DocumentVerificationEntryProps>
                 ))}
               </select>
             </div>
+            {currentBudgetItem && (
+              <div className="mt-1.5 flex items-center justify-between text-[11px] px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200">
+                <span className="text-slate-600 font-medium">
+                  Budget: <strong className="text-slate-800">{formatCurrency(budgetLimit, currency)}</strong>
+                  <span className="text-slate-400 mx-1">·</span>
+                  Spent: <strong className="text-slate-700">{formatCurrency(spentSoFar, currency)}</strong>
+                </span>
+                <span
+                  className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
+                    isOverBudget
+                      ? "bg-rose-100 text-rose-700"
+                      : remainingBudget < budgetLimit * 0.2
+                      ? "bg-amber-100 text-amber-700"
+                      : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
+                  {isOverBudget
+                    ? `⚠️ Exceeds by ${formatCurrency(deficitAmount, currency)}`
+                    : `${formatCurrency(remainingBudget, currency)} left`}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -658,6 +777,144 @@ export const DocumentVerificationEntry: React.FC<DocumentVerificationEntryProps>
           )}
         </div>
       </div>
+
+      {/* Budget Deficit & Category Transfer / Extend Panel */}
+      {isOverBudget && (
+        <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50/90 via-orange-50/50 to-rose-50/60 p-4 shadow-sm animate-fadeIn space-y-3">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-500 text-white shadow-xs shrink-0 mt-0.5">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-900 font-display flex items-center gap-2">
+                  <span>Budget Exceeded for &ldquo;{category}&rdquo;</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold border border-rose-200">
+                    +{formatCurrency(deficitAmount, currency)} Deficit
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                  This expense of <strong>{formatCurrency(totalAmount, currency)}</strong> exceeds your remaining {category} budget of <strong>{formatCurrency(remainingBudget, currency)}</strong>. You can extend your budget by borrowing surplus from another category.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsRebalanceExpanded(!isRebalanceExpanded)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-amber-100/60 cursor-pointer shrink-0"
+              title={isRebalanceExpanded ? "Collapse panel" : "Expand panel"}
+            >
+              {isRebalanceExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {/* Rebalance Actions */}
+          {isRebalanceExpanded && (
+            <div className="space-y-2.5 pt-1 border-t border-amber-200/70">
+              {/* Success Alert if transferred */}
+              {rebalanceFeedback && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-semibold flex items-center gap-2 animate-fadeIn">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{rebalanceFeedback}</span>
+                </div>
+              )}
+
+              {/* 1-Tap AI Suggestion Card */}
+              {aiRecommendation && onTransferCategoryFunds && (
+                <div className="p-3 bg-white/90 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
+                  <div className="flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <span className="font-bold text-slate-900 block">
+                        AI Recommendation: Borrow from &ldquo;{aiRecommendation.bestCategory}&rdquo;
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        {aiRecommendation.rationale}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleExecuteRebalance(
+                        aiRecommendation.bestCategory,
+                        Math.min(aiRecommendation.availableSurplus, deficitAmount)
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs hover:shadow transition-all shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>
+                      1-Tap Borrow {formatCurrency(Math.min(aiRecommendation.availableSurplus, deficitAmount), currency)}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Custom Category Selector & Transfer Row */}
+              {onTransferCategoryFunds && (
+                <div className="p-3 bg-white/80 rounded-xl border border-amber-200 space-y-2">
+                  <span className="text-[11px] font-bold text-slate-700 block uppercase tracking-wider">
+                    Or Choose Category to Reallocate From
+                  </span>
+                  {surplusCategories.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic">
+                      No other category currently has surplus budget available to borrow.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <div className="flex-1">
+                        <select
+                          value={rebalanceSource}
+                          onChange={(e) => setRebalanceSource(e.target.value as BudgetCategory)}
+                          className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          <option value="">Select source category with surplus...</option>
+                          {surplusCategories.map((s) => (
+                            <option key={s.category} value={s.category}>
+                              {s.category} (Surplus: {formatCurrency(s.surplus, currency)} · Spent: {formatCurrency(s.actual, currency)}/{formatCurrency(s.estimated, currency)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="w-full sm:w-32 flex rounded-lg border border-slate-200 bg-white overflow-hidden">
+                        <span className="px-2 py-1.5 text-xs font-bold text-slate-500 bg-slate-100 border-r border-slate-200">
+                          {currency}
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={rebalanceAmount || ""}
+                          placeholder="Amount"
+                          onChange={(e) => setRebalanceAmount(Number(e.target.value) || 0)}
+                          className="w-full px-2 py-1.5 text-xs font-bold text-slate-800 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!rebalanceSource || rebalanceAmount <= 0}
+                        onClick={() =>
+                          rebalanceSource && handleExecuteRebalance(rebalanceSource as BudgetCategory, rebalanceAmount)
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold text-xs transition-all shrink-0 flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                        <span>Transfer & Extend</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 pt-0.5">
+                <span>💡 You can also proceed without transferring; this will be logged as an overspend.</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Notes */}
       <div>

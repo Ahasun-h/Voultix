@@ -342,7 +342,7 @@ export const CurrencySetupModal: React.FC<CurrencySetupModalProps> = ({
                     const isSelected = !useCustom && selectedSymbol === c.symbol;
                     return (
                       <button
-                        key={c.code}
+                        key={`${c.code}-${c.symbol}`}
                         type="button"
                         onClick={() => {
                           setSelectedSymbol(c.symbol);

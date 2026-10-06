@@ -54,19 +54,29 @@ export function getNotificationPermission(): NotificationPermission | "unsupport
 }
 
 let swRegistration: ServiceWorkerRegistration | null = null;
+let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 
 // Register Service Worker for Push Notifications
-export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (!isServiceWorkerSupported()) return null;
-  try {
-    const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    swRegistration = reg;
-    console.log("Service Worker registered successfully for Web Push:", reg.scope);
-    return reg;
-  } catch (error) {
-    console.warn("Service Worker registration notice:", error);
-    return null;
+// Idempotent: StrictMode double-mounting (and repeated calls) share a single
+// registration instead of registering and logging twice.
+export function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (!isServiceWorkerSupported()) return Promise.resolve(null);
+  if (swRegistration) return Promise.resolve(swRegistration);
+  if (!swRegistrationPromise) {
+    swRegistrationPromise = navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then((reg) => {
+        swRegistration = reg;
+        console.log("Service Worker registered successfully for Web Push:", reg.scope);
+        return reg;
+      })
+      .catch((error) => {
+        console.warn("Service Worker registration notice:", error);
+        swRegistrationPromise = null; // allow a retry on the next call
+        return null;
+      });
   }
+  return swRegistrationPromise;
 }
 
 // Request Notification Permission from the OS/Browser

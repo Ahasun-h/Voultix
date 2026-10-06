@@ -62,6 +62,8 @@ import { LandingPage } from "./components/LandingPage";
 import { OfflineStatusBanner } from "./components/OfflineStatusBanner";
 import { OfflineStatusModal } from "./components/OfflineStatusModal";
 import { ReadOnlyWarningModal } from "./components/ReadOnlyWarningModal";
+import { FloatingCalculator } from "./components/FloatingCalculator";
+import { LanguageModal } from "./components/LanguageModal";
 import {
   cacheAllFinancialData,
   loadAllCachedFinancialData,
@@ -302,6 +304,7 @@ export default function App() {
     }
   });
   const [showCurrencyModal, setShowCurrencyModal] = useState<boolean>(false); // Currency setup modal
+  const [showLanguageModal, setShowLanguageModal] = useState<boolean>(false); // Language selector modal
   const [showAiAdvisorDrawer, setShowAiAdvisorDrawer] = useState<boolean>(false);
   const [aiAdvisorInitialPrompt, setAiAdvisorInitialPrompt] = useState<string | undefined>(undefined);
   const [showResetDataModal, setShowResetDataModal] = useState<boolean>(false); // Clear All User Data confirmation modal
@@ -1014,9 +1017,13 @@ export default function App() {
   }, [firebaseUserId]);
 
   // Consolidated Net Liquidity & Comprehensive Net Worth
+  const totalExpensesAmount = useMemo(
+    () => expenses.reduce((sum, e) => sum + e.amount, 0),
+    [expenses]
+  );
   const totalAccountBalances = useMemo(
-    () => accounts.reduce((sum, a) => sum + a.balance, 0),
-    [accounts]
+    () => Math.max(0, accounts.reduce((sum, a) => sum + a.balance, 0) - totalExpensesAmount),
+    [accounts, totalExpensesAmount]
   );
   // Expense categories currently defined by the user in the Budget Planner (deduped, order preserved)
   const budgetCategories = useMemo(
@@ -1339,16 +1346,14 @@ export default function App() {
             return card;
           })
         );
-      } else if (
-        newExpense.paymentMethod === "Debit Card" ||
-        newExpense.paymentMethod === "Net Banking" ||
-        newExpense.paymentMethod === "UPI / Digital Wallet" ||
-        Boolean(newExpense.accountId)
-      ) {
+      } else {
+        // Any non-credit expense (Debit Card, Net Banking, UPI / Digital Wallet, or Cash)
+        // Deducts from target account or primary account if available
         setAccounts((prev) => {
           if (prev.length === 0) return prev;
+          const targetId = newExpense.accountId || prev[0].id;
           return prev.map((acc) => {
-            if (acc.id === newExpense.accountId || (!newExpense.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+            if (acc.id === targetId) {
               const updated = { ...acc, balance: Math.max(0, acc.balance - newExpense.amount) };
               saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
               return updated;
@@ -1582,13 +1587,13 @@ export default function App() {
     );
   };
 
-  // Handler: Delete Expense
+  // Handler: Delete Expense (Reverts budget spent + restores account/card balances)
   const handleDeleteExpense = (id: string) => {
     if (checkReadOnlyGuard("Deleting an expense transaction")) return;
 
     const exp = expenses.find((e) => e.id === id);
     if (exp) {
-      // Deduct from budget
+      // 1. Deduct from budget
       setBudgetItems((prev) =>
         prev.map((item) => {
           if (item.category === exp.category) {
@@ -1601,6 +1606,69 @@ export default function App() {
           return item;
         })
       );
+
+      // 2. Revert account or card balances
+      const txType = exp.transactionType || "expense";
+      if (txType === "cash_withdrawal" || txType === "loan_payment") {
+        setAccounts((prev) =>
+          prev.map((acc) => {
+            if (acc.id === exp.accountId || (!exp.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+              const updated = { ...acc, balance: acc.balance + exp.amount };
+              saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return acc;
+          })
+        );
+      } else if (txType === "credit_card_payment") {
+        setAccounts((prev) =>
+          prev.map((acc) => {
+            if (acc.id === exp.accountId || (!exp.accountId && prev.length > 0 && acc.id === prev[0].id)) {
+              const updated = { ...acc, balance: acc.balance + exp.amount };
+              saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return acc;
+          })
+        );
+        setCards((prev) =>
+          prev.map((card) => {
+            if (card.id === exp.targetCardId || (!exp.targetCardId && card.type === "credit")) {
+              const updated = { ...card, currentBalance: card.currentBalance + exp.amount };
+              saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+              return updated;
+            }
+            return card;
+          })
+        );
+      } else {
+        if (exp.paymentMethod === "Credit Card") {
+          setCards((prev) =>
+            prev.map((card) => {
+              if (card.id === exp.cardId || (!exp.cardId && card.type === "credit")) {
+                const updated = { ...card, currentBalance: Math.max(0, card.currentBalance - exp.amount) };
+                saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+                return updated;
+              }
+              return card;
+            })
+          );
+        } else {
+          // Restore money to target account or primary account
+          setAccounts((prev) => {
+            if (prev.length === 0) return prev;
+            const targetId = exp.accountId || prev[0].id;
+            return prev.map((acc) => {
+              if (acc.id === targetId) {
+                const updated = { ...acc, balance: acc.balance + exp.amount };
+                saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+                return updated;
+              }
+              return acc;
+            });
+          });
+        }
+      }
     }
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     deleteExpenseFromFirestore(firebaseUserId, id).catch((e) =>
@@ -1651,6 +1719,21 @@ export default function App() {
       console.warn("Firebase account delete error:", e)
     );
   };
+  const handleUpdateAccount = (updatedAcc: BankAccount) => {
+    if (checkReadOnlyGuard("Updating a bank account")) return;
+
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a))
+    );
+    saveAccountToFirestore(firebaseUserId, updatedAcc).catch((e) =>
+      console.warn("Firebase account update error:", e)
+    );
+    triggerPushNotification({
+      title: "Account Balance Updated 💳",
+      body: `${updatedAcc.name} balance updated to ${formatCurrency(updatedAcc.balance, currency)}.`,
+      category: "budget",
+    });
+  };
 
   // Handler: Incomes
   const handleAddIncome = (newIncome: Omit<IncomeRecord, "id">, creditAccountId?: string) => {
@@ -1666,7 +1749,8 @@ export default function App() {
     );
 
     // If creditAccountId specified or destinationAccountId set, deposit money into account or card
-    const targetAccountId = creditAccountId || newIncome.destinationAccountId;
+    // Fall back to primary bank account if accounts exist
+    const targetAccountId = creditAccountId || newIncome.destinationAccountId || (accounts.length > 0 ? accounts[0].id : undefined);
     if (targetAccountId) {
       const targetCard = cards.find((c) => c.id === targetAccountId);
       if (targetCard) {
@@ -1748,6 +1832,43 @@ export default function App() {
 
   const handleDeleteIncome = (id: string) => {
     if (checkReadOnlyGuard("Deleting an income stream")) return;
+
+    const inc = incomes.find((i) => i.id === id);
+    if (inc) {
+      const targetAccountId = inc.destinationAccountId || (accounts.length > 0 ? accounts[0].id : undefined);
+      if (targetAccountId) {
+        const targetCard = cards.find((c) => c.id === targetAccountId);
+        if (targetCard) {
+          setCards((prev) =>
+            prev.map((card) => {
+              if (card.id === targetAccountId) {
+                const updated = {
+                  ...card,
+                  currentBalance:
+                    card.cardType === "Credit"
+                      ? card.currentBalance + inc.amount
+                      : Math.max(0, card.currentBalance - inc.amount),
+                };
+                saveCardToFirestore(firebaseUserId, updated).catch(console.warn);
+                return updated;
+              }
+              return card;
+            })
+          );
+        } else {
+          setAccounts((prev) =>
+            prev.map((acc) => {
+              if (acc.id === targetAccountId) {
+                const updated = { ...acc, balance: Math.max(0, acc.balance - inc.amount) };
+                saveAccountToFirestore(firebaseUserId, updated).catch(console.warn);
+                return updated;
+              }
+              return acc;
+            })
+          );
+        }
+      }
+    }
 
     setIncomes((prev) => prev.filter((i) => i.id !== id));
     deleteIncomeFromFirestore(firebaseUserId, id).catch((e) =>
@@ -2198,6 +2319,7 @@ export default function App() {
           userProfile={userProfile}
           currentUser={currentUser}
           currency={currency}
+          onOpenLanguageModal={() => setShowLanguageModal(true)}
         />
         {/* Modals triggerable from Landing Page */}
         <AuthModal
@@ -2215,6 +2337,11 @@ export default function App() {
             setActiveTab(tab);
             navigateToApp();
           }}
+        />
+        <FloatingCalculator currency={currency} />
+        <LanguageModal
+          isOpen={showLanguageModal}
+          onClose={() => setShowLanguageModal(false)}
         />
       </>
     );
@@ -2246,6 +2373,7 @@ export default function App() {
           userProfile={userProfile}
           currentUser={currentUser}
           currency={currency}
+          onOpenLanguageModal={() => setShowLanguageModal(true)}
         />
         <AuthModal
           isOpen={true}
@@ -2256,6 +2384,11 @@ export default function App() {
           currentUser={currentUser}
           userProfile={userProfile}
           onAuthSuccess={handleAuthSuccess}
+        />
+        <FloatingCalculator currency={currency} />
+        <LanguageModal
+          isOpen={showLanguageModal}
+          onClose={() => setShowLanguageModal(false)}
         />
       </>
     );
@@ -2285,6 +2418,7 @@ export default function App() {
         currency={currency}
         onChangeCurrency={handleConfirmCurrency}
         onOpenCurrencyModal={() => setShowCurrencyModal(true)}
+        onOpenLanguageModal={() => setShowLanguageModal(true)}
         onOpenAiAdvisor={() => openAiAdvisorDrawer()}
         onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
         onOpenPushNotifications={() => setShowPushNotificationModal(true)}
@@ -2405,6 +2539,8 @@ export default function App() {
             onAddManualExpense={handleAddExpense}
             onAddIncome={handleAddIncome}
             categories={budgetCategories.length > 0 ? budgetCategories : DEFAULT_CATEGORIES}
+            onTransferCategoryFunds={handleTransferCategoryFunds}
+            onUpdateAccount={handleUpdateAccount}
           />
         )}
 
@@ -2493,6 +2629,8 @@ export default function App() {
               incomeCategories={DEFAULT_INCOME_CATEGORIES}
               bankAccounts={accounts}
               cards={cards}
+              budgetItems={budgetItems}
+              onTransferCategoryFunds={handleTransferCategoryFunds}
             />
 
             {/* Recent Daily Scans Log */}
@@ -2510,6 +2648,8 @@ export default function App() {
               bankAccounts={accounts}
               cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
+              budgetItems={budgetItems}
+              onTransferCategoryFunds={handleTransferCategoryFunds}
             />
           </div>
         )}
@@ -2557,6 +2697,8 @@ export default function App() {
               bankAccounts={accounts}
               cards={cards}
               userTier={userProfile.subscriptionTier || "free"}
+              budgetItems={budgetItems}
+              onTransferCategoryFunds={handleTransferCategoryFunds}
             />
           </div>
         )}
@@ -2589,6 +2731,7 @@ export default function App() {
               onDeleteCard={handleDeleteCard}
               onAddAccount={handleAddAccount}
               onDeleteAccount={handleDeleteAccount}
+              onUpdateAccount={handleUpdateAccount}
             />
           </div>
         )}
@@ -2618,6 +2761,9 @@ export default function App() {
           <span>Ask AI</span>
         </button>
       </div>
+
+      {/* Floating Financial Calculator (Desktop & Mobile) */}
+      <FloatingCalculator currency={currency} />
 
       {/* Native Mobile Bottom App Navigation Bar (Mobile Screens < md) */}
       <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 pb-safe shadow-[0_-4px_30px_rgba(0,0,0,0.09)]">
@@ -3246,6 +3392,12 @@ export default function App() {
         onCompleteSetup={handleConfirmSetup}
         allowClose={userProfile.currencyConfigured}
         onClose={() => setShowCurrencyModal(false)}
+      />
+
+      {/* Interface Language Selection Modal */}
+      <LanguageModal
+        isOpen={showLanguageModal}
+        onClose={() => setShowLanguageModal(false)}
       />
 
       {/* Biometric & Uploaded Face Image Auth Modal */}

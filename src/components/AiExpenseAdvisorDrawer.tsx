@@ -84,6 +84,12 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
     .filter((a) => a.type.toLowerCase().includes("invest"))
     .reduce((s, a) => s + a.balance, 0);
 
+  // Latest welcome-message context, kept in a ref so the Firestore subscription
+  // below only depends on userId (re-subscribing on salary/budget changes would
+  // tear down the watch stream on every data change and spam AbortError noise).
+  const welcomeContextRef = useRef({ currency, monthlySalary, travelBudget, travelRemaining });
+  welcomeContextRef.current = { currency, monthlySalary, travelBudget, travelRemaining };
+
   // Subscribe to Firebase Chat History
   useEffect(() => {
     if (!userId) return;
@@ -92,6 +98,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
         setMessages(dbMessages);
       } else {
         // Initial welcoming message with context
+        const { currency, monthlySalary, travelBudget, travelRemaining } = welcomeContextRef.current;
         setMessages([
           {
             id: "welcome-msg",
@@ -103,7 +110,7 @@ export const AiExpenseAdvisorDrawer: React.FC<AiExpenseAdvisorDrawerProps> = ({
       }
     });
     return () => unsub();
-  }, [userId, currency, monthlySalary, travelBudget.estimated, travelBudget.actual, travelRemaining]);
+  }, [userId]);
 
   // Scroll to bottom when new messages arrive
   useEffect(() => {

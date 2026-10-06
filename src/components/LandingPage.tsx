@@ -68,9 +68,11 @@ import {
   Volume2,
   VolumeX,
   Video,
+  Globe,
 } from "lucide-react";
 import { formatCurrency } from "../utils/finance";
 import { UserProfile } from "../types";
+import { useLanguage } from "../i18n/LanguageContext";
 
 interface LandingPageProps {
   onLaunchApp: () => void;
@@ -80,6 +82,7 @@ interface LandingPageProps {
   userProfile: UserProfile;
   currentUser?: any;
   currency: string;
+  onOpenLanguageModal?: () => void;
 }
 
 export interface ShowcaseScreenItem {
@@ -202,7 +205,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   userProfile,
   currentUser,
   currency,
+  onOpenLanguageModal,
 }) => {
+  const { currentLanguage, t } = useLanguage();
   // Showcase Lightbox & Filter State
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [showVideoModal, setShowVideoModal] = useState<boolean>(false);
@@ -591,6 +596,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 <LogIn className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="hidden sm:inline">Sign In</span>
+              </button>
+            )}
+
+            {/* Language Selector Button */}
+            {onOpenLanguageModal && (
+              <button
+                type="button"
+                id="landing-language-btn"
+                onClick={onOpenLanguageModal}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs text-slate-200 font-bold transition-all active:scale-95 cursor-pointer"
+                title="Select Interface Language"
+              >
+                <Globe className="w-3.5 h-3.5 text-indigo-400" />
+                <span>{currentLanguage.flag}</span>
+                <span className="hidden sm:inline">{currentLanguage.nativeName}</span>
               </button>
             )}
 
