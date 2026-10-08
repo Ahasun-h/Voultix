@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
+<<<<<<< HEAD
   ChevronRight,
   Lock,
   ScanLine,
@@ -29,6 +30,24 @@ import {
   Linkedin,
   Youtube,
   Zap,
+=======
+  CheckSquare,
+  FileText,
+  RefreshCw,
+  SlidersVertical,
+  CheckCircle,
+  XCircle,
+  MinusCircle,
+  SmartphoneNfc,
+  PieChart,
+  MousePointer,
+  MoveHorizontal,
+  Hand,
+  Volume2,
+  VolumeX,
+  Video,
+  Globe,
+>>>>>>> 1fd8282422ae22e549d008efc5440e954778bfc9
 } from "lucide-react";
 import { UserProfile } from "../types";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -445,12 +464,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenPushManager,
   userProfile,
   currentUser,
+<<<<<<< HEAD
   currency: _currency,
   onOpenLanguageModal,
 }) => {
   const { currentLanguage } = useLanguage();
 
   // Lightbox & video state (preserved from previous implementation)
+=======
+  currency,
+  onOpenLanguageModal,
+}) => {
+  const { currentLanguage, t } = useLanguage();
+  // Showcase Lightbox & Filter State
+>>>>>>> 1fd8282422ae22e549d008efc5440e954778bfc9
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [showVideoModal, setShowVideoModal] = useState<boolean>(false);
   const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
@@ -791,9 +818,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
             )}
 
+<<<<<<< HEAD
             <div className="hidden md:block">
               <GreenButton label="Launch App" onClick={onLaunchApp} />
             </div>
+=======
+            {/* Language Selector Button */}
+            {onOpenLanguageModal && (
+              <button
+                type="button"
+                id="landing-language-btn"
+                onClick={onOpenLanguageModal}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs text-slate-200 font-bold transition-all active:scale-95 cursor-pointer"
+                title="Select Interface Language"
+              >
+                <Globe className="w-3.5 h-3.5 text-indigo-400" />
+                <span>{currentLanguage.flag}</span>
+                <span className="hidden sm:inline">{currentLanguage.nativeName}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              id="landing-header-launch-app-btn"
+              onClick={onLaunchApp}
+              className="flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-950/50 transition-all active:scale-95 cursor-pointer"
+            >
+              <span>Launch /app</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+>>>>>>> 1fd8282422ae22e549d008efc5440e954778bfc9
 
             <button
               type="button"
