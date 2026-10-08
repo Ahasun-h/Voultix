@@ -150,9 +150,9 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                   </span>
                 )}
               </div>
-              <div className="flex items-baseline gap-1 mb-4">
-                <span className="text-2xl font-black text-slate-900">$9.99</span>
-                <span className="text-xs text-slate-500">/ month (or 1-click test)</span>
+              <div className="flex items-baseline gap-1.5 mb-4">
+                <span className="text-3xl font-black text-slate-900">$5</span>
+                <span className="text-xs text-slate-500 font-semibold">/ month ($50/year)</span>
               </div>
 
               <ul className="space-y-2.5 text-xs text-slate-700">
@@ -165,18 +165,20 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 <li className="flex items-start gap-2">
                   <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                   <span>
-                    <strong>High Token AI Advisor</strong>: 2,048 Tokens per query for deep fiduciary roadmaps & multi-year forecasts
+                    <strong>Unlimited Gemini 2.5 Flash OCR</strong>: Sub-second receipt parsing
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Zap className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                   <span>
-                    <strong>AI Spending Distribution Rebalancer</strong>: Unlimited automated reallocation scenarios
+                    <strong>High Token AI Advisor</strong>: 2,048 Tokens for fiduciary roadmaps & rebalancing
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Shield className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
-                  <span>Priority access to Gemini 3.8 Flash financial intelligence</span>
+                  <span>
+                    <strong>Cross-Platform License</strong>: Unlocks on Web, iOS, and Android
+                  </span>
                 </li>
               </ul>
             </div>

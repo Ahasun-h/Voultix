@@ -58,6 +58,7 @@ import { triggerInterstitial } from "./services/admob";
 import { SubscriptionModal } from "./components/SubscriptionModal";
 import { AuthModal } from "./components/AuthModal";
 import { PushNotificationManager } from "./components/PushNotificationManager";
+import { initializeNativeMobileApp } from "./services/capacitorMobile";
 import { LandingPage } from "./components/LandingPage";
 import { OfflineStatusBanner } from "./components/OfflineStatusBanner";
 import { OfflineStatusModal } from "./components/OfflineStatusModal";
@@ -609,8 +610,9 @@ export default function App() {
     );
   };
 
-  // Initialize push notification permission status
+  // Initialize native mobile runtime and push notification permission status
   useEffect(() => {
+    initializeNativeMobileApp();
     setPushPermission(getNotificationPermission());
   }, []);
 
@@ -2338,7 +2340,6 @@ export default function App() {
             navigateToApp();
           }}
         />
-        <FloatingCalculator currency={currency} />
         <LanguageModal
           isOpen={showLanguageModal}
           onClose={() => setShowLanguageModal(false)}
