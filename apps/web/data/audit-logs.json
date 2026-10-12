@@ -1,0 +1,90 @@
+[
+  {
+    "id": "log-1791736818696-qf22",
+    "timestamp": "2026-10-11T16:40:18.696Z",
+    "action": "Admin Login Attempt Failed",
+    "actor": "test@test.com",
+    "details": "Invalid credentials provided.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736818598-huvk",
+    "timestamp": "2026-10-11T16:40:18.598Z",
+    "action": "Admin Login Attempt Failed",
+    "actor": "test@test.com",
+    "details": "Invalid credentials provided.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736818587-qi0a",
+    "timestamp": "2026-10-11T16:40:18.587Z",
+    "action": "Admin Login Attempt Failed",
+    "actor": "test@test.com",
+    "details": "Invalid credentials provided.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736818577-mhk7",
+    "timestamp": "2026-10-11T16:40:18.577Z",
+    "action": "Admin Login Attempt Failed",
+    "actor": "test@test.com",
+    "details": "Invalid credentials provided.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736818550-zgcl",
+    "timestamp": "2026-10-11T16:40:18.550Z",
+    "action": "Admin Login Success",
+    "actor": "admin@gmail.com",
+    "details": "Session authenticated into enterprise Admin Portal.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736108055-k5jh",
+    "timestamp": "2026-10-11T16:28:28.055Z",
+    "action": "User Deleted",
+    "actor": "admin@gmail.com",
+    "details": "Deleted user account: qa.tester@voultix.test",
+    "category": "user"
+  },
+  {
+    "id": "log-1791736108014-0pvh",
+    "timestamp": "2026-10-11T16:28:28.014Z",
+    "action": "Admin Login Success",
+    "actor": "admin@gmail.com",
+    "details": "Session authenticated into enterprise Admin Portal.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1791736098557-m9jt",
+    "timestamp": "2026-10-11T16:28:18.557Z",
+    "action": "User Created",
+    "actor": "admin@gmail.com",
+    "details": "New user created: qa.tester@voultix.test",
+    "category": "user"
+  },
+  {
+    "id": "log-1791736098544-pqwd",
+    "timestamp": "2026-10-11T16:28:18.544Z",
+    "action": "Admin Login Success",
+    "actor": "admin@gmail.com",
+    "details": "Session authenticated into enterprise Admin Portal.",
+    "category": "auth"
+  },
+  {
+    "id": "log-1",
+    "timestamp": "2026-10-11T15:27:07.631Z",
+    "action": "System Boot & Multi-AI Routing Initialized",
+    "actor": "System",
+    "details": "Google Gemini, OpenAI GPT, and Z AI engine interfaces loaded.",
+    "category": "system"
+  },
+  {
+    "id": "log-2",
+    "timestamp": "2026-10-11T15:57:07.631Z",
+    "action": "Security Audit Check",
+    "actor": "admin@gmail.com",
+    "details": "Fiduciary travel budget guardrails verified (11k tour threshold active).",
+    "category": "auth"
+  }
+]

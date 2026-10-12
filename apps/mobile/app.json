@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Voultix",
+    "slug": "voultix",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#020617"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.voultix.finance",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Voultix needs camera access for instant Gemini multimodal receipt OCR scanning.",
+        "NSFaceIDUsageDescription": "Voultix uses Face ID to protect your financial vault and transaction data."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#020617"
+      },
+      "package": "app.voultix.finance",
+      "permissions": [
+        "CAMERA",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Voultix needs camera access for instant Gemini receipt OCR scanning."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Voultix uses Face ID for biometric authentication."
+        }
+      ]
+    ]
+  }
+}

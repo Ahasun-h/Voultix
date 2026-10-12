@@ -1,0 +1,50 @@
+[
+  {
+    "id": "usr-admin-01",
+    "email": "admin@gmail.com",
+    "name": "System Administrator",
+    "role": "admin",
+    "status": "active",
+    "monthlySalary": 55000,
+    "currency": "₹",
+    "biometricRegistered": true,
+    "createdAt": "2026-01-10T08:00:00.000Z",
+    "lastLogin": "2026-10-11T16:27:07.630Z"
+  },
+  {
+    "id": "usr-habiba-02",
+    "email": "Habibahasun019@gmail.com",
+    "name": "Habiba Hasun",
+    "role": "member",
+    "status": "active",
+    "monthlySalary": 32300,
+    "currency": "₹",
+    "biometricRegistered": true,
+    "createdAt": "2026-02-18T10:30:00.000Z",
+    "lastLogin": "2026-10-11T16:27:07.631Z"
+  },
+  {
+    "id": "usr-alex-03",
+    "email": "alex.morgan@finvault.io",
+    "name": "Alex Morgan",
+    "role": "member",
+    "status": "active",
+    "monthlySalary": 42000,
+    "currency": "$",
+    "biometricRegistered": false,
+    "createdAt": "2026-03-01T14:20:00.000Z",
+    "lastLogin": "2026-03-20T11:15:00.000Z"
+  },
+  {
+    "id": "usr-priya-04",
+    "email": "priya.sharma@invest.org",
+    "name": "Priya Sharma",
+    "role": "auditor",
+    "status": "active",
+    "monthlySalary": 38000,
+    "currency": "₹",
+    "biometricRegistered": true,
+    "createdAt": "2026-03-12T09:45:00.000Z",
+    "lastLogin": "2026-03-19T16:50:00.000Z"
+  }
+]
