@@ -4,17 +4,19 @@
   "private": true,
   "packageManager": "npm@11.17.0",
   "scripts": {
-    "dev": "node api.js && turbo dev",
-    "build": "node api.js && turbo build",
+    "dev": "node init && turbo dev",
+    "build": "node init && turbo build",
     "lint": "turbo lint",
-    "dev:web": "npm run dev --workspace=web",
-    "build:web": "npm run build --workspace=web",
-    "dev:admin": "npm run dev --workspace=admin",
-    "build:admin": "npm run build --workspace=admin",
-    "dev:mobile": "npm run start --workspace=mobile",
+    "dev:web": "node init && npm run dev --workspace=web",
+    "build:web": "node init && npm run build --workspace=web",
+    "dev:admin": "node init && npm run dev --workspace=admin",
+    "build:admin": "node init && npm run build --workspace=admin",
+    "dev:mobile": "node init && npm run start --workspace=mobile",
     "typecheck": "turbo typecheck"
   },
   "devDependencies": {
+    "dotenv": "^8.2.0",
+    "node-fetch": "^3.3.2",
     "turbo": "^2.4.4",
     "typescript": "^7.0.2"
   },
